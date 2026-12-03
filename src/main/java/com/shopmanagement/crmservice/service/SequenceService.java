@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -273,14 +274,14 @@ public class SequenceService {
   public ProcessDueResponse processDue(int limit) {
     String tenantId = TenantIds.require();
     Instant now = Instant.now();
+    int max = Math.max(1, Math.min(limit, 50));
     List<CrmSequenceEnrollmentEntity> due =
         enrollmentRepository
             .findByTenantIdAndStatusAndNextRunAtLessThanEqualAndDeletedAtIsNullOrderByNextRunAtAsc(
-                tenantId, "ACTIVE", now);
+                tenantId, "ACTIVE", now, PageRequest.of(0, max));
     int processed = 0;
     int completed = 0;
     int failed = 0;
-    int max = Math.max(1, Math.min(limit, 50));
     for (CrmSequenceEnrollmentEntity enr : due) {
       if (processed >= max) {
         break;

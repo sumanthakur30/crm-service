@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,9 @@ import com.shopmanagement.crmservice.support.TenantIds;
 
 @Service
 public class SlaTaskService {
+
+  /** Max idle leads / opportunities turned into SLA tasks per policy per aging run; the rest wait for the next tick. */
+  static final int AGING_BATCH_LIMIT = 50;
 
   private final CrmSlaPolicyRepository slaPolicyRepository;
   private final CrmTaskRepository taskRepository;
@@ -112,13 +116,9 @@ public class SlaTaskService {
       Instant cutoff = now.minus(policy.getIdleHours(), ChronoUnit.HOURS);
       if ("LEAD".equalsIgnoreCase(policy.getObjectType())) {
         List<CrmLeadEntity> idle =
-            leadRepository.findByTenantIdAndStatusAndUpdatedAtBeforeAndDeletedAtIsNull(
-                tenantId, "OPEN", cutoff);
+            leadRepository.findIdleWithoutOpenSlaTask(
+                tenantId, "OPEN", cutoff, policy.getId(), PageRequest.of(0, AGING_BATCH_LIMIT));
         for (CrmLeadEntity lead : idle) {
-          if (taskRepository.existsByTenantIdAndRelatedTypeAndRelatedIdAndSlaPolicyIdAndStatusAndDeletedAtIsNull(
-              tenantId, "LEAD", lead.getId(), policy.getId(), "OPEN")) {
-            continue;
-          }
           CrmTaskEntity task = newTask(tenantId, policy, "LEAD", lead.getId(), lead.getOwnerUserId());
           task.setTitle(policy.getTaskTitle() + ": " + lead.getTitle());
           taskRepository.save(task);
@@ -132,13 +132,9 @@ public class SlaTaskService {
         }
       } else if ("OPPORTUNITY".equalsIgnoreCase(policy.getObjectType())) {
         List<CrmOpportunityEntity> idle =
-            opportunityRepository.findByTenantIdAndStatusAndUpdatedAtBeforeAndDeletedAtIsNull(
-                tenantId, "OPEN", cutoff);
+            opportunityRepository.findIdleWithoutOpenSlaTask(
+                tenantId, "OPEN", cutoff, policy.getId(), PageRequest.of(0, AGING_BATCH_LIMIT));
         for (CrmOpportunityEntity opp : idle) {
-          if (taskRepository.existsByTenantIdAndRelatedTypeAndRelatedIdAndSlaPolicyIdAndStatusAndDeletedAtIsNull(
-              tenantId, "OPPORTUNITY", opp.getId(), policy.getId(), "OPEN")) {
-            continue;
-          }
           CrmTaskEntity task =
               newTask(tenantId, policy, "OPPORTUNITY", opp.getId(), opp.getOwnerUserId());
           task.setTitle(policy.getTaskTitle() + ": " + opp.getName());
