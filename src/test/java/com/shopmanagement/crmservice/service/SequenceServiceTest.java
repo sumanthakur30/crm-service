@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.springframework.data.domain.Pageable;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.shopmanagement.crmservice.config.CrmNotificationProperties;
@@ -79,7 +80,7 @@ class SequenceServiceTest {
 
     when(enrollmentRepository
             .findByTenantIdAndStatusAndNextRunAtLessThanEqualAndDeletedAtIsNullOrderByNextRunAtAsc(
-                anyString(), anyString(), any()))
+                anyString(), anyString(), any(), any(Pageable.class)))
         .thenReturn(List.of(enrollment));
     when(stepRepository.findByTenantIdAndSequenceIdAndDeletedAtIsNullOrderBySortOrderAsc(anyString(), any()))
         .thenReturn(List.of(step));

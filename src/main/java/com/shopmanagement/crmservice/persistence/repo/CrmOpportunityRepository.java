@@ -21,6 +21,24 @@ public interface CrmOpportunityRepository extends JpaRepository<CrmOpportunityEn
   List<CrmOpportunityEntity> findByTenantIdAndStatusAndUpdatedAtBeforeAndDeletedAtIsNull(
       String tenantId, String status, Instant before);
 
+  /** Idle opportunities without an OPEN task for the SLA policy, oldest first, bounded by the pageable. */
+  @Query(
+      """
+      SELECT o FROM CrmOpportunityEntity o
+      WHERE o.tenantId = :tenantId AND o.deletedAt IS NULL AND o.status = :status AND o.updatedAt < :before
+        AND NOT EXISTS (
+          SELECT 1 FROM CrmTaskEntity t
+          WHERE t.tenantId = o.tenantId AND t.relatedType = 'OPPORTUNITY' AND t.relatedId = o.id
+            AND t.slaPolicyId = :policyId AND t.status = 'OPEN' AND t.deletedAt IS NULL)
+      ORDER BY o.updatedAt ASC, o.id ASC
+      """)
+  List<CrmOpportunityEntity> findIdleWithoutOpenSlaTask(
+      @Param("tenantId") String tenantId,
+      @Param("status") String status,
+      @Param("before") Instant before,
+      @Param("policyId") Long policyId,
+      Pageable pageable);
+
   @Query(
       """
       SELECT o.stageId, COUNT(o), COALESCE(SUM(o.amount), 0)

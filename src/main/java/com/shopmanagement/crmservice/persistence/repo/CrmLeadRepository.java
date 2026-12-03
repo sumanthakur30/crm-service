@@ -35,6 +35,24 @@ public interface CrmLeadRepository extends JpaRepository<CrmLeadEntity, Long> {
   List<CrmLeadEntity> findByTenantIdAndStatusAndUpdatedAtBeforeAndDeletedAtIsNull(
       String tenantId, String status, Instant before);
 
+  /** Idle leads without an OPEN task for the SLA policy, oldest first, bounded by the pageable. */
+  @Query(
+      """
+      SELECT l FROM CrmLeadEntity l
+      WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL AND l.status = :status AND l.updatedAt < :before
+        AND NOT EXISTS (
+          SELECT 1 FROM CrmTaskEntity t
+          WHERE t.tenantId = l.tenantId AND t.relatedType = 'LEAD' AND t.relatedId = l.id
+            AND t.slaPolicyId = :policyId AND t.status = 'OPEN' AND t.deletedAt IS NULL)
+      ORDER BY l.updatedAt ASC, l.id ASC
+      """)
+  List<CrmLeadEntity> findIdleWithoutOpenSlaTask(
+      @Param("tenantId") String tenantId,
+      @Param("status") String status,
+      @Param("before") Instant before,
+      @Param("policyId") Long policyId,
+      Pageable pageable);
+
   @Query(
       """
       SELECT COALESCE(l.sourceCode, 'UNKNOWN'), COUNT(l)
