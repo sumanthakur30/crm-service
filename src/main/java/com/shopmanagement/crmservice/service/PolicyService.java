@@ -38,16 +38,19 @@ public class PolicyService {
   private final CrmAccountRepository accountRepository;
   private final CrmContactRepository contactRepository;
   private final TimelineService timelineService;
+  private final PolicyRenewalService policyRenewalService;
 
   public PolicyService(
       CrmPolicyRepository policyRepository,
       CrmAccountRepository accountRepository,
       CrmContactRepository contactRepository,
-      TimelineService timelineService) {
+      TimelineService timelineService,
+      PolicyRenewalService policyRenewalService) {
     this.policyRepository = policyRepository;
     this.accountRepository = accountRepository;
     this.contactRepository = contactRepository;
     this.timelineService = timelineService;
+    this.policyRenewalService = policyRenewalService;
   }
 
   @Transactional(readOnly = true)
@@ -175,6 +178,9 @@ public class PolicyService {
         "POLICY_ACTIVATED",
         "Insurance policy activated",
         Map.of("status", "ACTIVE"));
+    if (p.getNextRenewalDate() != null) {
+      policyRenewalService.ensureOpenForPolicy(p.getId());
+    }
     return toMap(p);
   }
 
