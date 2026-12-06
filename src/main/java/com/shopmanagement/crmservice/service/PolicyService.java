@@ -39,18 +39,21 @@ public class PolicyService {
   private final CrmContactRepository contactRepository;
   private final TimelineService timelineService;
   private final PolicyRenewalService policyRenewalService;
+  private final CommissionService commissionService;
 
   public PolicyService(
       CrmPolicyRepository policyRepository,
       CrmAccountRepository accountRepository,
       CrmContactRepository contactRepository,
       TimelineService timelineService,
-      PolicyRenewalService policyRenewalService) {
+      PolicyRenewalService policyRenewalService,
+      CommissionService commissionService) {
     this.policyRepository = policyRepository;
     this.accountRepository = accountRepository;
     this.contactRepository = contactRepository;
     this.timelineService = timelineService;
     this.policyRenewalService = policyRenewalService;
+    this.commissionService = commissionService;
   }
 
   @Transactional(readOnly = true)
@@ -181,6 +184,7 @@ public class PolicyService {
     if (p.getNextRenewalDate() != null) {
       policyRenewalService.ensureOpenForPolicy(p.getId());
     }
+    commissionService.calcOnActivate(p);
     return toMap(p);
   }
 
