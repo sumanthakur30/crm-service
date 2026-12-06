@@ -95,6 +95,28 @@ public class CaseService {
   /**
    * Public CSAT — no tenant header; resolve case by token and bind tenant for persistence.
    */
+  @Transactional(readOnly = true)
+  public Map<String, Object> publicCsatPreview(String token) {
+    if (token == null || token.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "token is required");
+    }
+    CrmCaseEntity c =
+        caseRepository
+            .findByCsatPublicTokenAndDeletedAtIsNull(token.trim())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Case not found"));
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("subject", c.getSubject());
+    boolean submitted = c.getCsatScore() != null || c.getCsatSubmittedAt() != null;
+    m.put("alreadySubmitted", submitted);
+    if (c.getCsatScore() != null) {
+      m.put("csatScore", c.getCsatScore());
+    }
+    if (c.getCsatComment() != null && !c.getCsatComment().isBlank()) {
+      m.put("csatComment", c.getCsatComment());
+    }
+    return m;
+  }
+
   @Transactional
   public Map<String, Object> submitCsatByPublicToken(String token, Map<String, Object> body) {
     if (token == null || token.isBlank()) {

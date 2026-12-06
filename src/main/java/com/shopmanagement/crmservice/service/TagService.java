@@ -40,6 +40,17 @@ public class TagService {
   }
 
   @Transactional
+  public void deleteTag(Long id) {
+    String tenantId = TenantIds.require();
+    CrmTagEntity tag =
+        tagRepository
+            .findByTenantIdAndIdAndDeletedAtIsNull(tenantId, id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tag not found"));
+    tag.softDelete();
+    tagRepository.save(tag);
+  }
+
+  @Transactional
   public Map<String, Object> createTag(Map<String, Object> body) {
     String tenantId = TenantIds.require();
     String code = req(body, "code").toUpperCase(Locale.ROOT);

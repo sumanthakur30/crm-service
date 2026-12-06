@@ -2,6 +2,7 @@ package com.shopmanagement.crmservice.web;
 
 import java.util.Map;
 
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,6 +23,11 @@ public class PublicCaseController {
 
   public PublicCaseController(CaseService caseService) {
     this.caseService = caseService;
+  }
+
+  @GetMapping("/{token}")
+  public Map<String, Object> surveyPreview(@PathVariable String token) {
+    return caseService.publicCsatPreview(token);
   }
 
   @PostMapping("/{token}/csat")
