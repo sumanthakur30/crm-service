@@ -261,7 +261,12 @@ public class StageAutomationService {
         var enrolled =
             sequenceService.enroll(
                 new EnrollRequest(
-                    sequenceId, leadId, oppId, recipient, channel.isBlank() ? null : channel));
+                    sequenceId,
+                    leadId,
+                    oppId,
+                    null,
+                    recipient,
+                    channel.isBlank() ? null : channel));
         out.put("status", "ENROLLED");
         out.put("enrollmentId", enrolled.id());
         out.put("sequenceId", sequenceId);

@@ -40,6 +40,7 @@ public final class CrmSequenceApi {
       @NotNull Long sequenceId,
       Long leadId,
       Long opportunityId,
+      Long policyId,
       @NotBlank @Size(max = 256) String recipient,
       @Size(max = 16) String channel) {}
 
@@ -48,6 +49,7 @@ public final class CrmSequenceApi {
       Long sequenceId,
       Long leadId,
       Long opportunityId,
+      Long policyId,
       String recipient,
       String channel,
       String status,

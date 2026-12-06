@@ -31,7 +31,7 @@ Generic, business-agnostic CRM bounded context for SugamFlow.
 | `GET/POST /api/v1/crm/reports/**` + `/acl/**` | Scheduled reports + field ACL |
 | `POST /api/v1/crm/public/adapters/{provider}` | Meta/Google/missed-call/chatbot ingest |
 
-Templates: `GENERIC`, `EDUCATION`, `RETAIL`, `MEDICAL_DISTRIBUTOR` (classpath `crm-templates/*.json`).
+Templates: `GENERIC`, `EDUCATION`, `RETAIL`, `MEDICAL_DISTRIBUTOR`, `INSURANCE` (classpath `crm-templates/*.json`). Choose at workspace bootstrap only — existing tenants are never force-migrated. `INSURANCE` also seeds a `RENEWAL_REMINDER` sequence; enroll with `{ "policyId": … }` on `/sequences/enrollments` (or `enrollSequence` + `recipient` when creating a renewal).
 
 Quote send: `POST /quotations/{id}/send` with `{ "channel":"WHATSAPP","recipient":"91…" }` queues via notification-service when `crm.notification.enabled=true` (`CRM_NOTIFICATION_ENABLED`).
 
