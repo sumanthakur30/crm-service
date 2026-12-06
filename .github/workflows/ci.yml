@@ -21,4 +21,5 @@ jobs:
         run: |
           test -f src/main/resources/db/migration/V1__crm_core.sql
           test -f src/main/resources/db/migration/V9__phase4_enterprise_ai.sql
+          test -f src/main/resources/db/migration/V28__analytics_list_perf_indexes.sql
           test -f src/main/resources/db/migration/V10__pilot_accounts_merge_assignment.sql
