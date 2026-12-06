@@ -35,6 +35,10 @@ public class CrmSequenceEnrollmentEntity extends TenantAuditableEntity {
   @Column(name = "opportunity_id")
   private Long opportunityId;
 
+  /** Optional insurance policy target (IV-6 renewal reminder sequences). */
+  @Column(name = "policy_id")
+  private Long policyId;
+
   @Column(nullable = false, length = 256)
   private String recipient;
 

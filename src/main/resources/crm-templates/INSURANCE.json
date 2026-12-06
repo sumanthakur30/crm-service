@@ -1,0 +1,26 @@
+{
+  "code": "INSURANCE",
+  "name": "Insurance agency / broker",
+  "leadPipeline": {
+    "code": "INSURANCE_LEAD",
+    "name": "Insurance lead",
+    "stages": [
+      { "code": "NEW", "name": "New", "sortOrder": 10, "probability": 15 },
+      { "code": "CONTACTED", "name": "Contacted", "sortOrder": 20, "probability": 35 },
+      { "code": "QUOTED", "name": "Quoted", "sortOrder": 30, "probability": 65 },
+      { "code": "WON", "name": "Won / issued", "sortOrder": 40, "probability": 100, "won": true },
+      { "code": "LOST", "name": "Lost", "sortOrder": 50, "probability": 0, "lost": true }
+    ]
+  },
+  "opportunityPipeline": {
+    "code": "INSURANCE_DEAL",
+    "name": "Insurance deal",
+    "stages": [
+      { "code": "NEEDS", "name": "Needs analysis", "sortOrder": 10, "probability": 25 },
+      { "code": "QUOTE", "name": "Quote / proposal", "sortOrder": 20, "probability": 55 },
+      { "code": "UNDERWRITING", "name": "Underwriting", "sortOrder": 30, "probability": 75 },
+      { "code": "ISSUED", "name": "Policy issued", "sortOrder": 40, "probability": 100, "won": true },
+      { "code": "LOST", "name": "Lost", "sortOrder": 50, "probability": 0, "lost": true }
+    ]
+  }
+}

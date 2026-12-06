@@ -28,6 +28,7 @@ import com.shopmanagement.crmservice.persistence.entity.CrmSequenceEntity;
 import com.shopmanagement.crmservice.persistence.entity.CrmSequenceStepEntity;
 import com.shopmanagement.crmservice.persistence.repo.CrmLeadRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmOpportunityRepository;
+import com.shopmanagement.crmservice.persistence.repo.CrmPolicyRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmSequenceEnrollmentRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmSequenceRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmSequenceStepRepository;
@@ -37,12 +38,14 @@ import com.shopmanagement.crmservice.support.TenantIds;
 public class SequenceService {
 
   private static final Set<String> CHANNELS = Set.of("WHATSAPP", "EMAIL", "SMS");
+  public static final String RENEWAL_REMINDER_CODE = "RENEWAL_REMINDER";
 
   private final CrmSequenceRepository sequenceRepository;
   private final CrmSequenceStepRepository stepRepository;
   private final CrmSequenceEnrollmentRepository enrollmentRepository;
   private final CrmLeadRepository leadRepository;
   private final CrmOpportunityRepository opportunityRepository;
+  private final CrmPolicyRepository policyRepository;
   private final NotificationClient notificationClient;
   private final TimelineService timelineService;
 
@@ -52,6 +55,7 @@ public class SequenceService {
       CrmSequenceEnrollmentRepository enrollmentRepository,
       CrmLeadRepository leadRepository,
       CrmOpportunityRepository opportunityRepository,
+      CrmPolicyRepository policyRepository,
       NotificationClient notificationClient,
       TimelineService timelineService) {
     this.sequenceRepository = sequenceRepository;
@@ -59,6 +63,7 @@ public class SequenceService {
     this.enrollmentRepository = enrollmentRepository;
     this.leadRepository = leadRepository;
     this.opportunityRepository = opportunityRepository;
+    this.policyRepository = policyRepository;
     this.notificationClient = notificationClient;
     this.timelineService = timelineService;
   }
@@ -148,6 +153,43 @@ public class SequenceService {
                                 "Hello {{name}},\n\nJust checking in — shall we send a formal quotation?\n\n— SugamFlow CRM")))));
   }
 
+  /**
+   * Seed optional policy renewal reminder sequence (IV-6). Idempotent; does not alter retail WELCOME.
+   */
+  @Transactional
+  public SequenceResponse ensureRenewalReminderSequence() {
+    String tenantId = TenantIds.require();
+    return sequenceRepository
+        .findByTenantIdAndCodeAndDeletedAtIsNull(tenantId, RENEWAL_REMINDER_CODE)
+        .map(this::toSequenceResponse)
+        .orElseGet(
+            () ->
+                upsert(
+                    new SequenceUpsert(
+                        RENEWAL_REMINDER_CODE,
+                        "Policy renewal reminder",
+                        "WHATSAPP",
+                        List.of(
+                            new SequenceStepUpsert(
+                                10,
+                                0,
+                                "WHATSAPP",
+                                null,
+                                "Hi {{name}}, your policy {{policyId}} renewal is coming up. Reply YES to renew."),
+                            new SequenceStepUpsert(
+                                20,
+                                168,
+                                "WHATSAPP",
+                                null,
+                                "Reminder: policy {{policyId}} is due soon. We can help with paperwork anytime."),
+                            new SequenceStepUpsert(
+                                30,
+                                336,
+                                "EMAIL",
+                                "Policy renewal reminder",
+                                "Hello {{name}},\n\nThis is a reminder that policy {{policyId}} is approaching renewal.\n\n— SugamFlow CRM")))));
+  }
+
   @Transactional(readOnly = true)
   public List<SequenceResponse> list() {
     String tenantId = TenantIds.require();
@@ -163,8 +205,9 @@ public class SequenceService {
         sequenceRepository
             .findByTenantIdAndIdAndDeletedAtIsNull(tenantId, body.sequenceId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sequenceId"));
-    if (body.leadId() == null && body.opportunityId() == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "leadId or opportunityId required");
+    if (body.leadId() == null && body.opportunityId() == null && body.policyId() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "leadId, opportunityId, or policyId required");
     }
     if (body.leadId() != null) {
       leadRepository
@@ -175,6 +218,11 @@ public class SequenceService {
       opportunityRepository
           .findByTenantIdAndIdAndDeletedAtIsNull(tenantId, body.opportunityId())
           .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid opportunityId"));
+    }
+    if (body.policyId() != null) {
+      policyRepository
+          .findByTenantIdAndIdAndDeletedAtIsNull(tenantId, body.policyId())
+          .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid policyId"));
     }
     String channel =
         body.channel() == null || body.channel().isBlank()
@@ -187,6 +235,7 @@ public class SequenceService {
     enr.setSequenceId(seq.getId());
     enr.setLeadId(body.leadId());
     enr.setOpportunityId(body.opportunityId());
+    enr.setPolicyId(body.policyId());
     enr.setRecipient(body.recipient().trim());
     enr.setChannel(channel);
     enr.setStatus("ACTIVE");
@@ -194,8 +243,18 @@ public class SequenceService {
     enr.setNextRunAt(Instant.now());
     enr = enrollmentRepository.save(enr);
 
-    String relatedType = body.leadId() != null ? "LEAD" : "OPPORTUNITY";
-    Long relatedId = body.leadId() != null ? body.leadId() : body.opportunityId();
+    String relatedType;
+    Long relatedId;
+    if (body.leadId() != null) {
+      relatedType = "LEAD";
+      relatedId = body.leadId();
+    } else if (body.opportunityId() != null) {
+      relatedType = "OPPORTUNITY";
+      relatedId = body.opportunityId();
+    } else {
+      relatedType = "POLICY";
+      relatedId = body.policyId();
+    }
     timelineService.recordEvent(
         relatedType,
         relatedId,
@@ -382,6 +441,21 @@ public class SequenceService {
               enr.getCurrentStep(),
               "status",
               delStatus));
+    } else if (enr.getPolicyId() != null) {
+      timelineService.recordEvent(
+          "POLICY",
+          enr.getPolicyId(),
+          eventType,
+          "Sequence step " + enr.getCurrentStep() + " · " + channel + " · " + delStatus,
+          Map.of(
+              "channel",
+              channel,
+              "enrollmentId",
+              enr.getId(),
+              "step",
+              enr.getCurrentStep(),
+              "status",
+              delStatus));
     }
 
     int nextIndex = enr.getCurrentStep() + 1;
@@ -426,6 +500,7 @@ public class SequenceService {
         e.getSequenceId(),
         e.getLeadId(),
         e.getOpportunityId(),
+        e.getPolicyId(),
         e.getRecipient(),
         e.getChannel(),
         e.getStatus(),
@@ -451,6 +526,7 @@ public class SequenceService {
     return template
         .replace("{{name}}", name)
         .replace("{{recipient}}", enr.getRecipient())
-        .replace("{{leadId}}", enr.getLeadId() == null ? "" : String.valueOf(enr.getLeadId()));
+        .replace("{{leadId}}", enr.getLeadId() == null ? "" : String.valueOf(enr.getLeadId()))
+        .replace("{{policyId}}", enr.getPolicyId() == null ? "" : String.valueOf(enr.getPolicyId()));
   }
 }

@@ -16,6 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.shopmanagement.crmservice.api.CrmSequenceApi.EnrollRequest;
+import com.shopmanagement.crmservice.api.CrmSequenceApi.EnrollmentResponse;
+import com.shopmanagement.crmservice.api.CrmSequenceApi.SequenceResponse;
 import com.shopmanagement.crmservice.persistence.entity.CrmPolicyEntity;
 import com.shopmanagement.crmservice.persistence.entity.CrmPolicyRenewalEntity;
 import com.shopmanagement.crmservice.persistence.entity.CrmTaskEntity;
@@ -42,16 +45,19 @@ public class PolicyRenewalService {
   private final CrmPolicyRepository policyRepository;
   private final CrmTaskRepository taskRepository;
   private final TimelineService timelineService;
+  private final SequenceService sequenceService;
 
   public PolicyRenewalService(
       CrmPolicyRenewalRepository renewalRepository,
       CrmPolicyRepository policyRepository,
       CrmTaskRepository taskRepository,
-      TimelineService timelineService) {
+      TimelineService timelineService,
+      SequenceService sequenceService) {
     this.renewalRepository = renewalRepository;
     this.policyRepository = policyRepository;
     this.taskRepository = taskRepository;
     this.timelineService = timelineService;
+    this.sequenceService = sequenceService;
   }
 
   @Transactional(readOnly = true)
@@ -199,7 +205,41 @@ public class PolicyRenewalService {
         "POLICY_RENEWAL_CREATED",
         "Renewal milestone created · due " + dueDate,
         Map.of("renewalId", r.getId(), "status", r.getStatus()));
-    return toMap(r);
+
+    Map<String, Object> out = toMap(r);
+    // IV-6 optional: enroll RENEWAL_REMINDER (or sequenceId) when recipient provided — opt-in only.
+    EnrollmentResponse enrollment = maybeEnrollRenewalSequence(body, policyId);
+    if (enrollment != null) {
+      out.put("sequenceEnrollmentId", enrollment.id());
+      out.put("sequenceId", enrollment.sequenceId());
+    }
+    return out;
+  }
+
+  private EnrollmentResponse maybeEnrollRenewalSequence(Map<String, Object> body, Long policyId) {
+    boolean enroll =
+        Boolean.TRUE.equals(body.get("enrollSequence"))
+            || body.get("sequenceId") != null
+            || body.get("enrollSequenceId") != null;
+    if (!enroll) {
+      return null;
+    }
+    String recipient = blankToNull(str(body.get("recipient")));
+    if (recipient == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "recipient is required when enrollSequence is true");
+    }
+    Long sequenceId = longOrNull(body.get("sequenceId"));
+    if (sequenceId == null) {
+      sequenceId = longOrNull(body.get("enrollSequenceId"));
+    }
+    if (sequenceId == null) {
+      SequenceResponse seeded = sequenceService.ensureRenewalReminderSequence();
+      sequenceId = seeded.id();
+    }
+    String channel = blankToNull(str(body.get("channel")));
+    return sequenceService.enroll(
+        new EnrollRequest(sequenceId, null, null, policyId, recipient, channel));
   }
 
   /**

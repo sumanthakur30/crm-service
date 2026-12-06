@@ -37,6 +37,7 @@ class PolicyRenewalServiceTest {
   @Mock private CrmPolicyRepository policyRepository;
   @Mock private CrmTaskRepository taskRepository;
   @Mock private TimelineService timelineService;
+  @Mock private SequenceService sequenceService;
 
   private PolicyRenewalService service;
 
@@ -44,7 +45,7 @@ class PolicyRenewalServiceTest {
   void setUp() {
     service =
         new PolicyRenewalService(
-            renewalRepository, policyRepository, taskRepository, timelineService);
+            renewalRepository, policyRepository, taskRepository, timelineService, sequenceService);
     TenantContextFilter.bindTenantForTests("demo-crm");
   }
 

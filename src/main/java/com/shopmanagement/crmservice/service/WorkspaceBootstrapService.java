@@ -29,16 +29,19 @@ public class WorkspaceBootstrapService {
   private final CrmPipelineRepository pipelineRepository;
   private final CrmStageRepository stageRepository;
   private final IndustryTemplateLoader templateLoader;
+  private final SequenceService sequenceService;
 
   public WorkspaceBootstrapService(
       CrmWorkspaceRepository workspaceRepository,
       CrmPipelineRepository pipelineRepository,
       CrmStageRepository stageRepository,
-      IndustryTemplateLoader templateLoader) {
+      IndustryTemplateLoader templateLoader,
+      SequenceService sequenceService) {
     this.workspaceRepository = workspaceRepository;
     this.pipelineRepository = pipelineRepository;
     this.stageRepository = stageRepository;
     this.templateLoader = templateLoader;
+    this.sequenceService = sequenceService;
   }
 
   @Transactional
@@ -68,6 +71,11 @@ public class WorkspaceBootstrapService {
     pipelineRepository
         .findByTenantIdAndCodeAndDeletedAtIsNull(tenantId, template.opportunityPipeline().code())
         .orElseGet(() -> createPipelineFromSpec(tenantId, template.opportunityPipeline(), "OPPORTUNITY", false, 20));
+
+    // IV-6: seed renewal reminder sequence for INSURANCE bootstraps only — never rewrite RETAIL/etc.
+    if ("INSURANCE".equalsIgnoreCase(template.code())) {
+      sequenceService.ensureRenewalReminderSequence();
+    }
 
     return toResponse(workspace, leadPipeline.getId());
   }

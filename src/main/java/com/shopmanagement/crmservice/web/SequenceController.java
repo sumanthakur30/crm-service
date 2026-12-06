@@ -52,6 +52,13 @@ public class SequenceController {
     return sequenceService.ensureWelcomeSequence();
   }
 
+  /** IV-6: seed RENEWAL_REMINDER sequence (idempotent). */
+  @PostMapping("/ensure-renewal-reminder")
+  public SequenceResponse ensureRenewalReminder() {
+    entitlementGuard.requireSequencesAccess();
+    return sequenceService.ensureRenewalReminderSequence();
+  }
+
   @PostMapping("/enrollments")
   @ResponseStatus(HttpStatus.CREATED)
   public EnrollmentResponse enroll(@Valid @RequestBody EnrollRequest body) {
