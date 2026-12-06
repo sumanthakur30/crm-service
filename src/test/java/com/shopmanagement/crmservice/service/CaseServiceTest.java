@@ -128,6 +128,20 @@ class CaseServiceTest {
   }
 
   @Test
+  void publicCsatPreviewReturnsSubjectAndSubmissionState() {
+    CrmCaseEntity existing = new CrmCaseEntity();
+    existing.setSubject("Billing help");
+    existing.setCsatPublicToken("preview-tok");
+    when(caseRepository.findByCsatPublicTokenAndDeletedAtIsNull("preview-tok"))
+        .thenReturn(Optional.of(existing));
+
+    Map<String, Object> preview = service.publicCsatPreview("preview-tok");
+
+    assertEquals("Billing help", preview.get("subject"));
+    assertEquals(false, preview.get("alreadySubmitted"));
+  }
+
+  @Test
   void submitCsatByPublicTokenBindsTenantAndRecords() {
     TenantContextFilter.clearTenantForTests();
     CrmCaseEntity existing = new CrmCaseEntity();

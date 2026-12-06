@@ -41,6 +41,13 @@ public class TagController {
     return tagService.createTag(body);
   }
 
+  @DeleteMapping("/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    tagService.deleteTag(id);
+  }
+
   @GetMapping("/assignments/{objectType}/{objectId}")
   public List<Map<String, Object>> assigned(
       @PathVariable String objectType, @PathVariable Long objectId) {
