@@ -30,44 +30,120 @@ public interface CrmLeadRepository extends JpaRepository<CrmLeadEntity, Long> {
   List<CrmLeadEntity> findByTenantIdAndStatusAndUpdatedAtBeforeAndDeletedAtIsNull(
       String tenantId, String status, Instant before);
 
-  @Query(
+  String ANALYTICS_SCOPE_CLAUSE =
       """
-      SELECT COALESCE(l.sourceCode, 'UNKNOWN'), COUNT(l)
-      FROM CrmLeadEntity l
-      WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL
-      GROUP BY COALESCE(l.sourceCode, 'UNKNOWN')
-      ORDER BY COUNT(l) DESC
-      """)
-  List<Object[]> countBySource(@Param("tenantId") String tenantId);
+          AND (
+            :scopeMode IS NULL OR :scopeMode = 'ORG'
+            OR (
+              :scopeMode = 'OWN' AND l.ownerUserId = :scopeUserId
+            )
+            OR (
+              :scopeMode = 'TEAM' AND (
+                l.ownerUserId = :scopeUserId
+                OR (l.teamId IS NOT NULL AND l.teamId IN :scopeTeamIds)
+              )
+            )
+          )
+      """;
 
   @Query(
       """
-      SELECT COALESCE(l.utmSource, 'UNKNOWN'), COUNT(l)
+      SELECT
+        CASE WHEN l.sourceCode IS NULL OR l.sourceCode = '' THEN '(none)' ELSE l.sourceCode END,
+        COUNT(l)
       FROM CrmLeadEntity l
       WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL
-      GROUP BY COALESCE(l.utmSource, 'UNKNOWN')
+      """
+          + ANALYTICS_SCOPE_CLAUSE
+          + """
+      GROUP BY CASE WHEN l.sourceCode IS NULL OR l.sourceCode = '' THEN '(none)' ELSE l.sourceCode END
       ORDER BY COUNT(l) DESC
       """)
-  List<Object[]> countByUtmSource(@Param("tenantId") String tenantId);
+  List<Object[]> countBySourceScoped(
+      @Param("tenantId") String tenantId,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
+
+  @Query(
+      """
+      SELECT
+        CASE WHEN l.utmSource IS NULL OR l.utmSource = '' THEN '(none)' ELSE l.utmSource END,
+        COUNT(l)
+      FROM CrmLeadEntity l
+      WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL
+      """
+          + ANALYTICS_SCOPE_CLAUSE
+          + """
+      GROUP BY CASE WHEN l.utmSource IS NULL OR l.utmSource = '' THEN '(none)' ELSE l.utmSource END
+      ORDER BY COUNT(l) DESC
+      """)
+  List<Object[]> countByUtmSourceScoped(
+      @Param("tenantId") String tenantId,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
 
   @Query(
       """
       SELECT l.campaignId, COUNT(l)
       FROM CrmLeadEntity l
       WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL AND l.campaignId IS NOT NULL
+      """
+          + ANALYTICS_SCOPE_CLAUSE
+          + """
       GROUP BY l.campaignId
       ORDER BY COUNT(l) DESC
       """)
-  List<Object[]> countByCampaign(@Param("tenantId") String tenantId);
+  List<Object[]> countByCampaignScoped(
+      @Param("tenantId") String tenantId,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
 
   @Query(
       """
       SELECT l.stageId, COUNT(l)
       FROM CrmLeadEntity l
-      WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL
+      WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL AND l.stageId IS NOT NULL
+      """
+          + ANALYTICS_SCOPE_CLAUSE
+          + """
       GROUP BY l.stageId
       """)
-  List<Object[]> countByStage(@Param("tenantId") String tenantId);
+  List<Object[]> countByStageScoped(
+      @Param("tenantId") String tenantId,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
+
+  @Query(
+      """
+      SELECT COUNT(l) FROM CrmLeadEntity l
+      WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL AND l.status = :status
+      """
+          + ANALYTICS_SCOPE_CLAUSE)
+  long countByStatusScoped(
+      @Param("tenantId") String tenantId,
+      @Param("status") String status,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
+
+  @Query(
+      """
+      SELECT COUNT(l) FROM CrmLeadEntity l
+      WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL
+        AND l.status = :status AND l.score >= :minScore
+      """
+          + ANALYTICS_SCOPE_CLAUSE)
+  long countHotLeadsScoped(
+      @Param("tenantId") String tenantId,
+      @Param("status") String status,
+      @Param("minScore") int minScore,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
   @Query(
       """
       SELECT l FROM CrmLeadEntity l

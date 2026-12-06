@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -15,10 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.shopmanagement.crmservice.filter.TenantContextFilter;
 import com.shopmanagement.crmservice.persistence.entity.CrmCampaignEntity;
-import com.shopmanagement.crmservice.persistence.entity.CrmLeadEntity;
 import com.shopmanagement.crmservice.persistence.entity.CrmOpportunityEntity;
 import com.shopmanagement.crmservice.persistence.entity.CrmStageEntity;
-import com.shopmanagement.crmservice.persistence.entity.CrmTaskEntity;
 import com.shopmanagement.crmservice.persistence.repo.CrmCampaignRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmLeadRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmOpportunityRepository;
@@ -27,6 +24,7 @@ import com.shopmanagement.crmservice.persistence.repo.CrmTaskRepository;
 import com.shopmanagement.crmservice.security.CrmAccessScope;
 import com.shopmanagement.crmservice.security.CrmRecordScopeService;
 import com.shopmanagement.crmservice.security.CrmRecordScopeService.ScopeListFilter;
+import com.shopmanagement.crmservice.support.AnalyticsScopeParams;
 import com.shopmanagement.crmservice.support.TenantIds;
 
 @Service
@@ -134,122 +132,112 @@ public class AnalyticsService {
 
   private Map<String, Object> buildSummary(CrmAccessScope scope, ScopeListFilter filter) {
     String tenantId = TenantIds.require();
+    AnalyticsScopeParams scopeParams = AnalyticsScopeParams.from(filter);
     Map<Long, String> stageNames =
         stageRepository.findByTenantIdAndDeletedAtIsNullOrderBySortOrderAsc(tenantId).stream()
             .collect(Collectors.toMap(CrmStageEntity::getId, CrmStageEntity::getName, (a, b) -> a));
 
-    List<CrmLeadEntity> leads =
-        leadRepository.findByTenantIdAndDeletedAtIsNull(tenantId).stream()
-            .filter(l -> visible(l.getOwnerUserId(), l.getTeamId(), filter))
-            .toList();
-
-    Map<Long, Long> stageCounts = new LinkedHashMap<>();
-    Map<String, Long> sourceCounts = new LinkedHashMap<>();
-    Map<Long, Long> campaignCounts = new LinkedHashMap<>();
-    Map<String, Long> utmCounts = new LinkedHashMap<>();
-    for (CrmLeadEntity lead : leads) {
-      if (lead.getStageId() != null) {
-        stageCounts.merge(lead.getStageId(), 1L, Long::sum);
-      }
-      String src =
-          lead.getSourceCode() == null || lead.getSourceCode().isBlank()
-              ? "(none)"
-              : lead.getSourceCode();
-      sourceCounts.merge(src, 1L, Long::sum);
-      if (lead.getCampaignId() != null) {
-        campaignCounts.merge(lead.getCampaignId(), 1L, Long::sum);
-      }
-      String utm =
-          lead.getUtmSource() == null || lead.getUtmSource().isBlank()
-              ? "(none)"
-              : lead.getUtmSource();
-      utmCounts.merge(utm, 1L, Long::sum);
-    }
-
     List<Map<String, Object>> leadFunnel = new ArrayList<>();
-    for (Map.Entry<Long, Long> e : stageCounts.entrySet()) {
+    for (Object[] row :
+        leadRepository.countByStageScoped(
+            tenantId,
+            scopeParams.scopeMode(),
+            scopeParams.scopeUserId(),
+            scopeParams.scopeTeamIds())) {
+      Long stageId = (Long) row[0];
+      long count = ((Number) row[1]).longValue();
       Map<String, Object> m = new LinkedHashMap<>();
-      m.put("stageId", e.getKey());
-      m.put("stageName", stageNames.getOrDefault(e.getKey(), String.valueOf(e.getKey())));
-      m.put("count", e.getValue());
+      m.put("stageId", stageId);
+      m.put("stageName", stageNames.getOrDefault(stageId, String.valueOf(stageId)));
+      m.put("count", count);
       leadFunnel.add(m);
     }
 
-    List<Map<String, Object>> sources = new ArrayList<>();
-    for (Map.Entry<String, Long> e : sourceCounts.entrySet()) {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("sourceCode", e.getKey());
-      m.put("count", e.getValue());
-      sources.add(m);
-    }
+    List<Map<String, Object>> sources = funnelRows(
+        leadRepository.countBySourceScoped(
+            tenantId,
+            scopeParams.scopeMode(),
+            scopeParams.scopeUserId(),
+            scopeParams.scopeTeamIds()),
+        "sourceCode");
 
     Map<Long, String> campaignNames =
         campaignRepository.findByTenantIdAndDeletedAtIsNullOrderByCreatedAtDesc(tenantId).stream()
             .collect(Collectors.toMap(CrmCampaignEntity::getId, CrmCampaignEntity::getName, (a, b) -> a));
     List<Map<String, Object>> campaigns = new ArrayList<>();
-    for (Map.Entry<Long, Long> e : campaignCounts.entrySet()) {
+    for (Object[] row :
+        leadRepository.countByCampaignScoped(
+            tenantId,
+            scopeParams.scopeMode(),
+            scopeParams.scopeUserId(),
+            scopeParams.scopeTeamIds())) {
+      Long campaignId = (Long) row[0];
+      long count = ((Number) row[1]).longValue();
       Map<String, Object> m = new LinkedHashMap<>();
-      m.put("campaignId", e.getKey());
-      m.put("campaignName", campaignNames.getOrDefault(e.getKey(), String.valueOf(e.getKey())));
-      m.put("count", e.getValue());
+      m.put("campaignId", campaignId);
+      m.put("campaignName", campaignNames.getOrDefault(campaignId, String.valueOf(campaignId)));
+      m.put("count", count);
       campaigns.add(m);
     }
 
-    List<Map<String, Object>> utmSources = new ArrayList<>();
-    for (Map.Entry<String, Long> e : utmCounts.entrySet()) {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("utmSource", e.getKey());
-      m.put("count", e.getValue());
-      utmSources.add(m);
-    }
+    List<Map<String, Object>> utmSources = funnelRows(
+        leadRepository.countByUtmSourceScoped(
+            tenantId,
+            scopeParams.scopeMode(),
+            scopeParams.scopeUserId(),
+            scopeParams.scopeTeamIds()),
+        "utmSource");
 
-    List<CrmOpportunityEntity> openOpps =
-        opportunityRepository.findByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "OPEN").stream()
-            .filter(o -> visible(o.getOwnerUserId(), o.getTeamId(), filter))
-            .toList();
-    List<CrmOpportunityEntity> wonOpps =
-        opportunityRepository.findByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "WON").stream()
-            .filter(o -> visible(o.getOwnerUserId(), o.getTeamId(), filter))
-            .toList();
-    List<CrmOpportunityEntity> lostOpps =
-        opportunityRepository.findByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "LOST").stream()
-            .filter(o -> visible(o.getOwnerUserId(), o.getTeamId(), filter))
-            .toList();
-
-    Map<Long, long[]> dealStage = new LinkedHashMap<>();
-    Map<Long, BigDecimal> dealAmount = new LinkedHashMap<>();
-    for (CrmOpportunityEntity o : openOpps) {
-      Long stageId = o.getStageId();
-      dealStage.computeIfAbsent(stageId, k -> new long[1])[0]++;
-      dealAmount.merge(
-          stageId, o.getAmount() == null ? BigDecimal.ZERO : o.getAmount(), BigDecimal::add);
-    }
     List<Map<String, Object>> dealFunnel = new ArrayList<>();
-    for (Map.Entry<Long, long[]> e : dealStage.entrySet()) {
+    for (Object[] row :
+        opportunityRepository.openFunnelByStageScoped(
+            tenantId,
+            scopeParams.scopeMode(),
+            scopeParams.scopeUserId(),
+            scopeParams.scopeTeamIds())) {
+      Long stageId = (Long) row[0];
+      long count = ((Number) row[1]).longValue();
+      BigDecimal amount =
+          row[2] instanceof BigDecimal bd ? bd : BigDecimal.valueOf(((Number) row[2]).doubleValue());
       Map<String, Object> m = new LinkedHashMap<>();
-      m.put("stageId", e.getKey());
-      m.put("stageName", stageNames.getOrDefault(e.getKey(), String.valueOf(e.getKey())));
-      m.put("count", e.getValue()[0]);
-      m.put("amount", dealAmount.getOrDefault(e.getKey(), BigDecimal.ZERO));
+      m.put("stageId", stageId);
+      m.put("stageName", stageNames.getOrDefault(stageId, String.valueOf(stageId)));
+      m.put("count", count);
+      m.put("amount", amount);
       dealFunnel.add(m);
     }
 
+    long openDeals =
+        opportunityRepository.countByStatusScoped(
+            tenantId, "OPEN", scopeParams.scopeMode(), scopeParams.scopeUserId(), scopeParams.scopeTeamIds());
+    long wonDeals =
+        opportunityRepository.countByStatusScoped(
+            tenantId, "WON", scopeParams.scopeMode(), scopeParams.scopeUserId(), scopeParams.scopeTeamIds());
+    long lostDeals =
+        opportunityRepository.countByStatusScoped(
+            tenantId, "LOST", scopeParams.scopeMode(), scopeParams.scopeUserId(), scopeParams.scopeTeamIds());
+
     Instant now = Instant.now();
     long overdueTasks =
-        taskRepository
-            .findByTenantIdAndStatusAndDueAtBeforeAndDeletedAtIsNullOrderByDueAtAsc(
-                tenantId, "OPEN", now)
-            .stream()
-            .filter(t -> visibleTask(t, filter))
-            .count();
+        taskRepository.countOverdueScoped(
+            tenantId, "OPEN", now, scopeParams.scopeMode(), scopeParams.scopeUserId());
 
     int hotMin = scoreBandService.hotMin();
     long hotLeads =
-        leads.stream()
-            .filter(l -> "OPEN".equalsIgnoreCase(l.getStatus()) && l.getScore() >= hotMin)
-            .count();
+        leadRepository.countHotLeadsScoped(
+            tenantId,
+            "OPEN",
+            hotMin,
+            scopeParams.scopeMode(),
+            scopeParams.scopeUserId(),
+            scopeParams.scopeTeamIds());
     long openLeads =
-        leads.stream().filter(l -> "OPEN".equalsIgnoreCase(l.getStatus())).count();
+        leadRepository.countByStatusScoped(
+            tenantId,
+            "OPEN",
+            scopeParams.scopeMode(),
+            scopeParams.scopeUserId(),
+            scopeParams.scopeTeamIds());
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("leadFunnel", leadFunnel);
@@ -257,9 +245,9 @@ public class AnalyticsService {
     out.put("campaigns", campaigns);
     out.put("utmSources", utmSources);
     out.put("dealFunnel", dealFunnel);
-    out.put("openDeals", openOpps.size());
-    out.put("wonDeals", wonOpps.size());
-    out.put("lostDeals", lostOpps.size());
+    out.put("openDeals", openDeals);
+    out.put("wonDeals", wonDeals);
+    out.put("lostDeals", lostDeals);
     out.put("overdueTasks", overdueTasks);
     out.put("openLeads", openLeads);
     out.put("hotLeads", hotLeads);
@@ -270,6 +258,7 @@ public class AnalyticsService {
 
   private Map<String, Object> buildPipeline(CrmAccessScope scope, ScopeListFilter filter) {
     String tenantId = TenantIds.require();
+    AnalyticsScopeParams scopeParams = AnalyticsScopeParams.from(filter);
     Instant now = Instant.now();
     Map<Long, String> stageNames =
         stageRepository.findByTenantIdAndDeletedAtIsNullOrderBySortOrderAsc(tenantId).stream()
@@ -290,9 +279,8 @@ public class AnalyticsService {
     List<Map<String, Object>> agingRows = new ArrayList<>();
 
     List<CrmOpportunityEntity> open =
-        opportunityRepository.findByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "OPEN").stream()
-            .filter(o -> visible(o.getOwnerUserId(), o.getTeamId(), filter))
-            .toList();
+        opportunityRepository.findByStatusScoped(
+            tenantId, "OPEN", scopeParams.scopeMode(), scopeParams.scopeUserId(), scopeParams.scopeTeamIds());
 
     for (CrmOpportunityEntity o : open) {
       Instant anchor = o.getUpdatedAt() != null ? o.getUpdatedAt() : o.getCreatedAt();
@@ -350,13 +338,11 @@ public class AnalyticsService {
     }
 
     List<CrmOpportunityEntity> won =
-        opportunityRepository.findByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "WON").stream()
-            .filter(o -> visible(o.getOwnerUserId(), o.getTeamId(), filter))
-            .toList();
+        opportunityRepository.findByStatusScoped(
+            tenantId, "WON", scopeParams.scopeMode(), scopeParams.scopeUserId(), scopeParams.scopeTeamIds());
     List<CrmOpportunityEntity> lost =
-        opportunityRepository.findByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "LOST").stream()
-            .filter(o -> visible(o.getOwnerUserId(), o.getTeamId(), filter))
-            .toList();
+        opportunityRepository.findByStatusScoped(
+            tenantId, "LOST", scopeParams.scopeMode(), scopeParams.scopeUserId(), scopeParams.scopeTeamIds());
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("agingBuckets", agingBuckets);
@@ -364,8 +350,12 @@ public class AnalyticsService {
     out.put("velocityByStage", velocityByStage);
     out.put("avgDaysToWon", avgCycleDays(won, now));
     out.put("avgDaysToLost", avgCycleDays(lost, now));
-    out.put("wonByReason", reasonBreakdown(won));
-    out.put("lostByReason", reasonBreakdown(lost));
+    out.put("wonByReason", reasonBreakdownFromAggregates(
+        opportunityRepository.countClosedByReasonScoped(
+            tenantId, "WON", scopeParams.scopeMode(), scopeParams.scopeUserId(), scopeParams.scopeTeamIds())));
+    out.put("lostByReason", reasonBreakdownFromAggregates(
+        opportunityRepository.countClosedByReasonScoped(
+            tenantId, "LOST", scopeParams.scopeMode(), scopeParams.scopeUserId(), scopeParams.scopeTeamIds())));
     out.put("scope", scope.name());
     out.put(
         "counts",
@@ -427,29 +417,15 @@ public class AnalyticsService {
     return kpis;
   }
 
-  private static boolean visible(String ownerUserId, String teamId, ScopeListFilter filter) {
-    if (filter.scope() == CrmAccessScope.ORG) {
-      return true;
+  private static List<Map<String, Object>> funnelRows(List<Object[]> rows, String keyField) {
+    List<Map<String, Object>> out = new ArrayList<>();
+    for (Object[] row : rows) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put(keyField, row[0]);
+      m.put("count", ((Number) row[1]).longValue());
+      out.add(m);
     }
-    String user = filter.scopeUserId();
-    if (user != null && Objects.equals(user, ownerUserId)) {
-      return true;
-    }
-    if (filter.scope() == CrmAccessScope.TEAM
-        && teamId != null
-        && !teamId.isBlank()
-        && filter.scopeTeamIds() != null
-        && filter.scopeTeamIds().contains(teamId)) {
-      return true;
-    }
-    return false;
-  }
-
-  private static boolean visibleTask(CrmTaskEntity t, ScopeListFilter filter) {
-    if (filter.scope() == CrmAccessScope.ORG || filter.scope() == CrmAccessScope.TEAM) {
-      return true;
-    }
-    return Objects.equals(filter.scopeUserId(), t.getOwnerUserId());
+    return out;
   }
 
   private static double avgCycleDays(List<CrmOpportunityEntity> closed, Instant now) {
@@ -470,23 +446,15 @@ public class AnalyticsService {
     return n == 0 ? 0 : Math.round((double) total / n * 10) / 10.0;
   }
 
-  private static List<Map<String, Object>> reasonBreakdown(List<CrmOpportunityEntity> closed) {
-    Map<String, long[]> counts = new LinkedHashMap<>();
-    Map<String, BigDecimal> amounts = new LinkedHashMap<>();
-    for (CrmOpportunityEntity o : closed) {
-      String reason =
-          o.getCloseReasonCode() == null || o.getCloseReasonCode().isBlank()
-              ? "(none)"
-              : o.getCloseReasonCode();
-      counts.computeIfAbsent(reason, k -> new long[1])[0]++;
-      amounts.merge(reason, o.getAmount() == null ? BigDecimal.ZERO : o.getAmount(), BigDecimal::add);
-    }
+  private static List<Map<String, Object>> reasonBreakdownFromAggregates(List<Object[]> aggregates) {
     List<Map<String, Object>> rows = new ArrayList<>();
-    for (Map.Entry<String, long[]> e : counts.entrySet()) {
+    for (Object[] row : aggregates) {
       Map<String, Object> m = new LinkedHashMap<>();
-      m.put("reasonCode", e.getKey());
-      m.put("count", e.getValue()[0]);
-      m.put("amount", amounts.getOrDefault(e.getKey(), BigDecimal.ZERO));
+      m.put("reasonCode", row[0]);
+      m.put("count", ((Number) row[1]).longValue());
+      BigDecimal amount =
+          row[2] instanceof BigDecimal bd ? bd : BigDecimal.valueOf(((Number) row[2]).doubleValue());
+      m.put("amount", amount);
       rows.add(m);
     }
     return rows;

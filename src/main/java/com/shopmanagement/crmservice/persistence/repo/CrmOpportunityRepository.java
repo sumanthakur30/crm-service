@@ -21,28 +21,84 @@ public interface CrmOpportunityRepository extends JpaRepository<CrmOpportunityEn
   List<CrmOpportunityEntity> findByTenantIdAndStatusAndUpdatedAtBeforeAndDeletedAtIsNull(
       String tenantId, String status, Instant before);
 
+  String ANALYTICS_SCOPE_CLAUSE =
+      """
+          AND (
+            :scopeMode IS NULL OR :scopeMode = 'ORG'
+            OR (
+              :scopeMode = 'OWN' AND o.ownerUserId = :scopeUserId
+            )
+            OR (
+              :scopeMode = 'TEAM' AND (
+                o.ownerUserId = :scopeUserId
+                OR (o.teamId IS NOT NULL AND o.teamId IN :scopeTeamIds)
+              )
+            )
+          )
+      """;
+
   @Query(
       """
       SELECT o.stageId, COUNT(o), COALESCE(SUM(o.amount), 0)
       FROM CrmOpportunityEntity o
       WHERE o.tenantId = :tenantId AND o.deletedAt IS NULL AND o.status = 'OPEN'
+      """
+          + ANALYTICS_SCOPE_CLAUSE
+          + """
       GROUP BY o.stageId
       """)
-  List<Object[]> openFunnelByStage(@Param("tenantId") String tenantId);
-
-  long countByTenantIdAndStatusAndDeletedAtIsNull(String tenantId, String status);
-
-  List<CrmOpportunityEntity> findByTenantIdAndStatusAndDeletedAtIsNull(String tenantId, String status);
+  List<Object[]> openFunnelByStageScoped(
+      @Param("tenantId") String tenantId,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
 
   @Query(
       """
-      SELECT COALESCE(o.closeReasonCode, 'UNKNOWN'), COUNT(o), COALESCE(SUM(o.amount), 0)
+      SELECT COUNT(o) FROM CrmOpportunityEntity o
+      WHERE o.tenantId = :tenantId AND o.deletedAt IS NULL AND o.status = :status
+      """
+          + ANALYTICS_SCOPE_CLAUSE)
+  long countByStatusScoped(
+      @Param("tenantId") String tenantId,
+      @Param("status") String status,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
+
+  @Query(
+      """
+      SELECT o FROM CrmOpportunityEntity o
+      WHERE o.tenantId = :tenantId AND o.deletedAt IS NULL AND o.status = :status
+      """
+          + ANALYTICS_SCOPE_CLAUSE)
+  List<CrmOpportunityEntity> findByStatusScoped(
+      @Param("tenantId") String tenantId,
+      @Param("status") String status,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
+
+  @Query(
+      """
+      SELECT
+        CASE WHEN o.closeReasonCode IS NULL OR o.closeReasonCode = '' THEN '(none)' ELSE o.closeReasonCode END,
+        COUNT(o),
+        COALESCE(SUM(o.amount), 0)
       FROM CrmOpportunityEntity o
       WHERE o.tenantId = :tenantId AND o.deletedAt IS NULL AND o.status = :status
-      GROUP BY COALESCE(o.closeReasonCode, 'UNKNOWN')
+      """
+          + ANALYTICS_SCOPE_CLAUSE
+          + """
+      GROUP BY CASE WHEN o.closeReasonCode IS NULL OR o.closeReasonCode = '' THEN '(none)' ELSE o.closeReasonCode END
       ORDER BY COUNT(o) DESC
       """)
-  List<Object[]> countClosedByReason(@Param("tenantId") String tenantId, @Param("status") String status);
+  List<Object[]> countClosedByReasonScoped(
+      @Param("tenantId") String tenantId,
+      @Param("status") String status,
+      @Param("scopeMode") String scopeMode,
+      @Param("scopeUserId") String scopeUserId,
+      @Param("scopeTeamIds") List<String> scopeTeamIds);
   @Query(
       """
       SELECT o FROM CrmOpportunityEntity o
