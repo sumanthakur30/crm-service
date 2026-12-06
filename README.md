@@ -73,6 +73,26 @@ X-Tenant-Id: <org-or-shop-id>
 
 Optional: `X-User-Id` (default owner on create)
 
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on push/PR to `feature/crm-platform-mvp` (and `main`/`master`):
+
+```bash
+mvn -B -DskipITs test
+```
+
+Flyway migration files are sanity-checked in the same job.
+
+## Smoke (local)
+
+Quick status + bootstrap (bash):
+
+```bash
+./scripts/smoke-status-bootstrap.sh
+```
+
+Full retail pilot: `scripts/pilot-smoke.ps1`. Requires `crm-service` on `:8095` with Postgres (`local` profile).
+
 ## Entitlements
 
 `crm.entitlement.enabled=false` in local profile.
