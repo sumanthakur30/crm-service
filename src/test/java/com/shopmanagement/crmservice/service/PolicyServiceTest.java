@@ -38,6 +38,7 @@ class PolicyServiceTest {
   @Mock private CrmContactRepository contactRepository;
   @Mock private TimelineService timelineService;
   @Mock private PolicyRenewalService policyRenewalService;
+  @Mock private CommissionService commissionService;
 
   private PolicyService service;
 
@@ -49,7 +50,8 @@ class PolicyServiceTest {
             accountRepository,
             contactRepository,
             timelineService,
-            policyRenewalService);
+            policyRenewalService,
+            commissionService);
     TenantContextFilter.bindTenantForTests("demo-crm");
   }
 
