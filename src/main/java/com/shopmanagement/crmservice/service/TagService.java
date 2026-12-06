@@ -20,7 +20,8 @@ import com.shopmanagement.crmservice.support.TenantIds;
 @Service
 public class TagService {
 
-  private static final Set<String> OBJECT_TYPES = Set.of("LEAD", "OPPORTUNITY", "ACCOUNT", "QUOTATION");
+  private static final Set<String> OBJECT_TYPES =
+      Set.of("LEAD", "OPPORTUNITY", "ACCOUNT", "QUOTATION", "POLICY");
 
   private final CrmTagRepository tagRepository;
   private final CrmObjectTagRepository objectTagRepository;

@@ -24,6 +24,7 @@ public class CrmProperties {
   private String apiFlag = "FEATURE_CRM_API";
   private String casesFlag = "FEATURE_CRM_CASES";
   private String convertFlag = "FEATURE_CRM_CONVERT";
+  private String insuranceFlag = "FEATURE_CRM_INSURANCE";
 
   /** If subscription-service is unreachable, allow request when true. */
   private boolean failOpen = false;
@@ -146,6 +147,14 @@ public class CrmProperties {
 
   public void setConvertFlag(String convertFlag) {
     this.convertFlag = convertFlag;
+  }
+
+  public String getInsuranceFlag() {
+    return insuranceFlag;
+  }
+
+  public void setInsuranceFlag(String insuranceFlag) {
+    this.insuranceFlag = insuranceFlag;
   }
 
   public boolean isFailOpen() {

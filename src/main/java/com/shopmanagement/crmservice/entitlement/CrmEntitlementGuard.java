@@ -90,6 +90,12 @@ public class CrmEntitlementGuard {
     requireSubFlag(properties.getCasesFlag(), "assign crm-enterprise for Cases / CSAT");
   }
 
+  /** Insurance policy APIs — FEATURE_CRM + FEATURE_CRM_INSURANCE. */
+  public void requireInsuranceAccess() {
+    requireCrmAccess();
+    requireSubFlag(properties.getInsuranceFlag(), "assign a plan with FEATURE_CRM_INSURANCE");
+  }
+
   /** Channel gate for quote send / sequence dispatch (WHATSAPP / SMS / EMAIL). */
   public void requireChannelAccess(String channel) {
     if (channel == null || channel.isBlank()) {
@@ -130,6 +136,7 @@ public class CrmEntitlementGuard {
     putFeature(features, properties.getAutomationFlag(), tenantId, checksOn);
     putFeature(features, properties.getApiFlag(), tenantId, checksOn);
     putFeature(features, properties.getCasesFlag(), tenantId, checksOn);
+    putFeature(features, properties.getInsuranceFlag(), tenantId, checksOn);
 
     Map<String, Boolean> modules = new LinkedHashMap<>();
     modules.put("leads", Boolean.TRUE.equals(features.get(properties.getFlag())));
@@ -145,6 +152,10 @@ public class CrmEntitlementGuard {
     modules.put("automation", Boolean.TRUE.equals(features.get(properties.getAutomationFlag())));
     modules.put("ops", Boolean.TRUE.equals(features.get(properties.getFlag())));
     modules.put("cases", Boolean.TRUE.equals(features.get(properties.getCasesFlag())));
+    boolean insuranceOn = Boolean.TRUE.equals(features.get(properties.getInsuranceFlag()));
+    modules.put("policies", insuranceOn);
+    modules.put("renewals", insuranceOn);
+    modules.put("commission", insuranceOn);
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("checksEnabled", checksOn);

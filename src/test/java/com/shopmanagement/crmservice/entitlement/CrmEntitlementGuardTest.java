@@ -69,6 +69,19 @@ class CrmEntitlementGuardTest {
     assertThat(modules.get("ai")).isTrue();
     assertThat(modules.get("sequences")).isTrue();
     assertThat(modules.get("cases")).isTrue();
+    assertThat(modules.get("policies")).isTrue();
+    assertThat(modules.get("renewals")).isTrue();
+    assertThat(modules.get("commission")).isTrue();
+  }
+
+  @Test
+  void requireInsuranceAccess_blocksWhenFlagMissing() {
+    when(client.hasFeature("tenant-demo", "FEATURE_CRM")).thenReturn(true);
+    when(client.hasFeature("tenant-demo", "FEATURE_CRM_INSURANCE")).thenReturn(false);
+
+    assertThatThrownBy(() -> guard.requireInsuranceAccess())
+        .isInstanceOf(CrmEntitlementException.class)
+        .hasMessageContaining("FEATURE_CRM_INSURANCE");
   }
 
   @Test
@@ -85,6 +98,7 @@ class CrmEntitlementGuardTest {
     when(client.hasFeature("tenant-demo", "FEATURE_CRM_AUTOMATION")).thenReturn(true);
     when(client.hasFeature("tenant-demo", "FEATURE_CRM_API")).thenReturn(true);
     when(client.hasFeature("tenant-demo", "FEATURE_CRM_CASES")).thenReturn(true);
+    when(client.hasFeature("tenant-demo", "FEATURE_CRM_INSURANCE")).thenReturn(false);
 
     Map<String, Object> snap = guard.entitlementsSnapshot();
     @SuppressWarnings("unchecked")
@@ -94,6 +108,9 @@ class CrmEntitlementGuardTest {
     assertThat(modules.get("ai")).isFalse();
     assertThat(modules.get("sequences")).isTrue();
     assertThat(modules.get("cases")).isTrue();
+    assertThat(modules.get("policies")).isFalse();
+    assertThat(modules.get("renewals")).isFalse();
+    assertThat(modules.get("commission")).isFalse();
   }
 
   @Test

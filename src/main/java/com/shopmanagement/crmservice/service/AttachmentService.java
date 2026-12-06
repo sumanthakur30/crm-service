@@ -18,7 +18,8 @@ import com.shopmanagement.crmservice.support.TenantIds;
 @Service
 public class AttachmentService {
 
-  private static final Set<String> OBJECT_TYPES = Set.of("LEAD", "OPPORTUNITY", "ACCOUNT", "QUOTATION");
+  private static final Set<String> OBJECT_TYPES =
+      Set.of("LEAD", "OPPORTUNITY", "ACCOUNT", "QUOTATION", "POLICY");
 
   private final CrmAttachmentRepository attachmentRepository;
 
