@@ -91,6 +91,9 @@ public class AccountContactService {
     if (body.containsKey("partnerOwnerUserId")) {
       account.setPartnerOwnerUserId(str(body.get("partnerOwnerUserId")));
     }
+    if (body.containsKey("branchId")) {
+      account.setBranchId(asLong(body.get("branchId")));
+    }
     if (body.containsKey("gstin")) {
       account.setGstin(str(body.get("gstin")));
     }
@@ -117,11 +120,37 @@ public class AccountContactService {
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listAccounts() {
-    return accountRepository
-        .findByTenantIdAndDeletedAtIsNullOrderByNameAsc(TenantIds.require())
-        .stream()
-        .map(AccountContactService::toAccount)
-        .toList();
+    return listAccounts(null, null);
+  }
+
+  /**
+   * Phase 7 filters: optional branch + partner owner (multi-partner reuse of partnerOwnerUserId).
+   */
+  @Transactional(readOnly = true)
+  public List<Map<String, Object>> listAccounts(Long branchId, String partnerOwnerUserId) {
+    String tenantId = TenantIds.require();
+    String partner =
+        partnerOwnerUserId == null || partnerOwnerUserId.isBlank()
+            ? null
+            : partnerOwnerUserId.trim();
+    List<CrmAccountEntity> rows;
+    if (branchId != null && partner != null) {
+      rows =
+          accountRepository
+              .findByTenantIdAndBranchIdAndPartnerOwnerUserIdAndDeletedAtIsNullOrderByNameAsc(
+                  tenantId, branchId, partner);
+    } else if (branchId != null) {
+      rows =
+          accountRepository.findByTenantIdAndBranchIdAndDeletedAtIsNullOrderByNameAsc(
+              tenantId, branchId);
+    } else if (partner != null) {
+      rows =
+          accountRepository.findByTenantIdAndPartnerOwnerUserIdAndDeletedAtIsNullOrderByNameAsc(
+              tenantId, partner);
+    } else {
+      rows = accountRepository.findByTenantIdAndDeletedAtIsNullOrderByNameAsc(tenantId);
+    }
+    return rows.stream().map(AccountContactService::toAccount).toList();
   }
 
   @Transactional(readOnly = true)
@@ -233,6 +262,7 @@ public class AccountContactService {
     m.put("llpin", a.getLlpin());
     m.put("tradeName", a.getTradeName());
     m.put("partnerOwnerUserId", a.getPartnerOwnerUserId());
+    m.put("branchId", a.getBranchId());
     m.put("gstin", a.getGstin());
     m.put("phone", a.getPhone());
     m.put("email", a.getEmail());

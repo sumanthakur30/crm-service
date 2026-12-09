@@ -21,6 +21,10 @@ public interface PracticePaymentRepository extends JpaRepository<PracticePayment
   List<PracticePaymentEntity> findByTenantIdAndDeletedAtIsNullOrderByPaymentDateDescIdDesc(
       String tenantId);
 
+  List<PracticePaymentEntity>
+      findByTenantIdAndAccountIdAndDeletedAtIsNullOrderByPaymentDateDescIdDesc(
+          String tenantId, Long accountId);
+
   long countByTenantIdAndDeletedAtIsNull(String tenantId);
 
   @Query(

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -25,7 +26,10 @@ import com.shopmanagement.crmservice.entitlement.CrmEntitlementGuard;
 import com.shopmanagement.crmservice.practice.PracticeDocStatuses;
 import com.shopmanagement.crmservice.practice.PracticeEntityTypes;
 import com.shopmanagement.crmservice.practice.PracticeWorkflowStatuses;
+import com.shopmanagement.crmservice.service.PracticeAiAssistantService;
 import com.shopmanagement.crmservice.service.PracticeAssignmentService;
+import com.shopmanagement.crmservice.service.PracticeAuditService;
+import com.shopmanagement.crmservice.service.PracticeBranchService;
 import com.shopmanagement.crmservice.service.PracticeCatalogueService;
 import com.shopmanagement.crmservice.service.PracticeCommunicationService;
 import com.shopmanagement.crmservice.service.PracticeComplianceService;
@@ -35,6 +39,7 @@ import com.shopmanagement.crmservice.service.PracticeEmployeeService;
 import com.shopmanagement.crmservice.service.PracticeExpenseService;
 import com.shopmanagement.crmservice.service.PracticeFirmService;
 import com.shopmanagement.crmservice.service.PracticeFinanceAuditService;
+import com.shopmanagement.crmservice.service.PracticeIntegrationService;
 import com.shopmanagement.crmservice.service.PracticeInvoiceService;
 import com.shopmanagement.crmservice.service.PracticeMisService;
 import com.shopmanagement.crmservice.service.PracticeNotificationService;
@@ -48,8 +53,9 @@ import com.shopmanagement.crmservice.service.PracticeTimesheetService;
 
 /**
  * CA/CS Practice Management — firm config, Client 360, catalogue, subscriptions, proposals,
- * assignments, tasks, compliance, documents, communications, notifications, finance, MIS (Phase
- * 1–6). Additive under /api/v1/crm/practice/**; does not alter retail shop paths.
+ * assignments, tasks, compliance, documents, communications, notifications, finance, MIS, Phase 7
+ * advanced (branches, AI propose/confirm, integrations). Additive under /api/v1/crm/practice/**;
+ * does not alter retail shop paths. Portal routes live on PracticePortalController.
  */
 @RestController
 @RequestMapping("/api/v1/crm/practice")
@@ -75,6 +81,10 @@ public class PracticeController {
   private final PracticeEmployeeService employeeService;
   private final PracticeTimesheetService timesheetService;
   private final PracticeMisService misService;
+  private final PracticeBranchService branchService;
+  private final PracticeAiAssistantService aiAssistantService;
+  private final PracticeIntegrationService integrationService;
+  private final PracticeAuditService auditService;
   private final CrmEntitlementGuard entitlementGuard;
 
   public PracticeController(
@@ -98,6 +108,10 @@ public class PracticeController {
       PracticeEmployeeService employeeService,
       PracticeTimesheetService timesheetService,
       PracticeMisService misService,
+      PracticeBranchService branchService,
+      PracticeAiAssistantService aiAssistantService,
+      PracticeIntegrationService integrationService,
+      PracticeAuditService auditService,
       CrmEntitlementGuard entitlementGuard) {
     this.practiceFirmService = practiceFirmService;
     this.catalogueService = catalogueService;
@@ -119,6 +133,10 @@ public class PracticeController {
     this.employeeService = employeeService;
     this.timesheetService = timesheetService;
     this.misService = misService;
+    this.branchService = branchService;
+    this.aiAssistantService = aiAssistantService;
+    this.integrationService = integrationService;
+    this.auditService = auditService;
     this.entitlementGuard = entitlementGuard;
   }
 
@@ -1024,9 +1042,10 @@ public class PracticeController {
 
   @GetMapping("/employees")
   public List<Map<String, Object>> listEmployees(
-      @RequestParam(required = false) Boolean activeOnly) {
+      @RequestParam(required = false) Boolean activeOnly,
+      @RequestParam(required = false) Long branchId) {
     entitlementGuard.requireCrmAccess();
-    return employeeService.list(activeOnly);
+    return employeeService.list(activeOnly, branchId);
   }
 
   @GetMapping("/employees/workload")
@@ -1169,5 +1188,114 @@ public class PracticeController {
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
         .contentType(new MediaType("text", "csv"))
         .body(csv);
+  }
+
+  // —— Phase 7: branches, AI propose/confirm, integrations, audit ——
+
+  @GetMapping("/branches")
+  public List<Map<String, Object>> listBranches(
+      @RequestParam(required = false) Boolean activeOnly) {
+    entitlementGuard.requireCrmAccess();
+    return branchService.list(activeOnly);
+  }
+
+  @GetMapping("/branches/{id}")
+  public Map<String, Object> getBranch(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return branchService.get(id);
+  }
+
+  @PostMapping("/branches")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createBranch(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return branchService.create(body);
+  }
+
+  @PatchMapping("/branches/{id}")
+  public Map<String, Object> updateBranch(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return branchService.update(id, body);
+  }
+
+  @DeleteMapping("/branches/{id}")
+  public Map<String, Object> deleteBranch(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return branchService.softDelete(id);
+  }
+
+  @PostMapping("/ai/search")
+  public Map<String, Object> aiSearch(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return aiAssistantService.search(body);
+  }
+
+  @PostMapping("/ai/summarize")
+  public Map<String, Object> aiSummarize(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return aiAssistantService.summarize(body);
+  }
+
+  @GetMapping("/ai/proposals")
+  public List<Map<String, Object>> listAiProposals(
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) Long accountId) {
+    entitlementGuard.requireCrmAccess();
+    return aiAssistantService.listProposals(status, accountId);
+  }
+
+  @GetMapping("/ai/proposals/{id}")
+  public Map<String, Object> getAiProposal(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return aiAssistantService.getProposal(id);
+  }
+
+  @PostMapping("/ai/propose")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> aiPropose(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return aiAssistantService.propose(body);
+  }
+
+  @PostMapping("/ai/proposals/{id}/confirm")
+  public Map<String, Object> aiConfirm(
+      @PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return aiAssistantService.confirm(id, body == null ? Map.of() : body);
+  }
+
+  @PostMapping("/ai/proposals/{id}/reject")
+  public Map<String, Object> aiReject(
+      @PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return aiAssistantService.reject(id, body == null ? Map.of() : body);
+  }
+
+  @GetMapping("/integrations")
+  public Map<String, Object> integrationsSummary() {
+    entitlementGuard.requireCrmAccess();
+    return integrationService.summary();
+  }
+
+  @GetMapping("/integrations/list")
+  public List<Map<String, Object>> listIntegrations() {
+    entitlementGuard.requireCrmAccess();
+    return integrationService.listOrSeed();
+  }
+
+  @PutMapping("/integrations")
+  public Map<String, Object> upsertIntegration(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return integrationService.upsert(body);
+  }
+
+  @GetMapping("/audit")
+  public List<Map<String, Object>> listAudit(
+      @RequestParam(required = false) String entityType,
+      @RequestParam(required = false) Long entityId,
+      @RequestParam(required = false) Integer limit) {
+    entitlementGuard.requireCrmAccess();
+    return auditService.list(entityType, entityId, limit);
   }
 }

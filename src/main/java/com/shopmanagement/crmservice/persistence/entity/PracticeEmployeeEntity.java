@@ -32,6 +32,10 @@ public class PracticeEmployeeEntity extends TenantAuditableEntity {
   @Column(name = "user_id", length = 128)
   private String userId;
 
+  /** Optional firm branch (Phase 7 multi-branch). */
+  @Column(name = "branch_id")
+  private Long branchId;
+
   @Column(name = "display_name", nullable = false, length = 256)
   private String displayName;
 

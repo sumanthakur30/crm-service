@@ -16,6 +16,14 @@ public interface PracticeEmployeeRepository extends JpaRepository<PracticeEmploy
       findByTenantIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
           String tenantId);
 
+  List<PracticeEmployeeEntity>
+      findByTenantIdAndBranchIdAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
+          String tenantId, Long branchId);
+
+  List<PracticeEmployeeEntity>
+      findByTenantIdAndBranchIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
+          String tenantId, Long branchId);
+
   Optional<PracticeEmployeeEntity> findByTenantIdAndIdAndDeletedAtIsNull(
       String tenantId, Long id);
 

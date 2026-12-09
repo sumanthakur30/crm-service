@@ -37,9 +37,19 @@ public class AccountContactController {
   }
 
   @GetMapping("/accounts")
-  public List<Map<String, Object>> listAccounts() {
+  public List<Map<String, Object>> listAccounts(
+      @RequestParam(required = false) Long branchId,
+      @RequestParam(required = false) String partnerOwnerUserId,
+      @RequestParam(required = false) Boolean mineOnly) {
     entitlementGuard.requireCrmAccess();
-    return accountContactService.listAccounts();
+    String partner = partnerOwnerUserId;
+    if (Boolean.TRUE.equals(mineOnly)) {
+      String userId = com.shopmanagement.crmservice.support.TenantIds.currentUserOrNull();
+      if (userId != null && !userId.isBlank()) {
+        partner = userId.trim();
+      }
+    }
+    return accountContactService.listAccounts(branchId, partner);
   }
 
   @GetMapping("/accounts/{id}")

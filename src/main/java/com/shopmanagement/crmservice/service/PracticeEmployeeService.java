@@ -54,14 +54,31 @@ public class PracticeEmployeeService {
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> list(Boolean activeOnly) {
+    return list(activeOnly, null);
+  }
+
+  @Transactional(readOnly = true)
+  public List<Map<String, Object>> list(Boolean activeOnly, Long branchId) {
     String tenantId = TenantIds.require();
-    List<PracticeEmployeeEntity> rows =
-        Boolean.TRUE.equals(activeOnly)
-            ? employeeRepository
-                .findByTenantIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
-                    tenantId)
-            : employeeRepository.findByTenantIdAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
-                tenantId);
+    List<PracticeEmployeeEntity> rows;
+    if (branchId != null) {
+      rows =
+          Boolean.TRUE.equals(activeOnly)
+              ? employeeRepository
+                  .findByTenantIdAndBranchIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
+                      tenantId, branchId)
+              : employeeRepository
+                  .findByTenantIdAndBranchIdAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
+                      tenantId, branchId);
+    } else {
+      rows =
+          Boolean.TRUE.equals(activeOnly)
+              ? employeeRepository
+                  .findByTenantIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
+                      tenantId)
+              : employeeRepository.findByTenantIdAndDeletedAtIsNullOrderBySortOrderAscDisplayNameAsc(
+                  tenantId);
+    }
     return rows.stream().map(this::toEmployee).toList();
   }
 
@@ -97,6 +114,7 @@ public class PracticeEmployeeService {
     e.setDisplayName(name.trim());
     e.setEmail(str(body.get("email")));
     e.setUserId(blankToNull(userId));
+    e.setBranchId(asLong(body.get("branchId")));
     e.setRoleCode(role);
     e.setSkillsJson(skillsFrom(body.get("skills")));
     e.setCostRatePerHour(moneyOr(body.get("costRatePerHour"), new BigDecimal("500.00")));
@@ -135,6 +153,9 @@ public class PracticeEmployeeService {
                 });
       }
       e.setUserId(userId);
+    }
+    if (body.containsKey("branchId")) {
+      e.setBranchId(asLong(body.get("branchId")));
     }
     if (body.containsKey("roleCode")) {
       try {
@@ -350,6 +371,7 @@ public class PracticeEmployeeService {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", e.getId());
     m.put("userId", e.getUserId());
+    m.put("branchId", e.getBranchId());
     m.put("displayName", e.getDisplayName());
     m.put("email", e.getEmail());
     m.put("roleCode", e.getRoleCode());
@@ -425,5 +447,19 @@ public class PracticeEmployeeService {
       return null;
     }
     return PracticeTaxMath.money(new BigDecimal(String.valueOf(o)));
+  }
+
+  private static Long asLong(Object o) {
+    if (o == null || String.valueOf(o).isBlank()) {
+      return null;
+    }
+    if (o instanceof Number n) {
+      return n.longValue();
+    }
+    try {
+      return Long.parseLong(String.valueOf(o).trim());
+    } catch (NumberFormatException ex) {
+      return null;
+    }
   }
 }
