@@ -31,17 +31,21 @@ import com.shopmanagement.crmservice.service.PracticeCommunicationService;
 import com.shopmanagement.crmservice.service.PracticeComplianceService;
 import com.shopmanagement.crmservice.service.PracticeDocumentRequestService;
 import com.shopmanagement.crmservice.service.PracticeDocumentService;
+import com.shopmanagement.crmservice.service.PracticeExpenseService;
 import com.shopmanagement.crmservice.service.PracticeFirmService;
+import com.shopmanagement.crmservice.service.PracticeFinanceAuditService;
+import com.shopmanagement.crmservice.service.PracticeInvoiceService;
 import com.shopmanagement.crmservice.service.PracticeNotificationService;
 import com.shopmanagement.crmservice.service.PracticeProposalService;
 import com.shopmanagement.crmservice.service.PracticeRecurringWorkService;
 import com.shopmanagement.crmservice.service.PracticeReminderService;
 import com.shopmanagement.crmservice.service.PracticeSubscriptionService;
 import com.shopmanagement.crmservice.service.PracticeTaskService;
+import com.shopmanagement.crmservice.service.PracticeTaxRateService;
 
 /**
  * CA/CS Practice Management — firm config, Client 360, catalogue, subscriptions, proposals,
- * assignments, tasks, compliance, documents, communications, notifications (Phase 1–4).
+ * assignments, tasks, compliance, documents, communications, notifications, finance (Phase 1–5).
  * Additive under /api/v1/crm/practice/**; does not alter retail shop paths.
  */
 @RestController
@@ -61,6 +65,10 @@ public class PracticeController {
   private final PracticeDocumentRequestService documentRequestService;
   private final PracticeCommunicationService communicationService;
   private final PracticeNotificationService notificationService;
+  private final PracticeTaxRateService taxRateService;
+  private final PracticeInvoiceService invoiceService;
+  private final PracticeExpenseService expenseService;
+  private final PracticeFinanceAuditService financeAuditService;
   private final CrmEntitlementGuard entitlementGuard;
 
   public PracticeController(
@@ -77,6 +85,10 @@ public class PracticeController {
       PracticeDocumentRequestService documentRequestService,
       PracticeCommunicationService communicationService,
       PracticeNotificationService notificationService,
+      PracticeTaxRateService taxRateService,
+      PracticeInvoiceService invoiceService,
+      PracticeExpenseService expenseService,
+      PracticeFinanceAuditService financeAuditService,
       CrmEntitlementGuard entitlementGuard) {
     this.practiceFirmService = practiceFirmService;
     this.catalogueService = catalogueService;
@@ -91,6 +103,10 @@ public class PracticeController {
     this.documentRequestService = documentRequestService;
     this.communicationService = communicationService;
     this.notificationService = notificationService;
+    this.taxRateService = taxRateService;
+    this.invoiceService = invoiceService;
+    this.expenseService = expenseService;
+    this.financeAuditService = financeAuditService;
     this.entitlementGuard = entitlementGuard;
   }
 
@@ -808,5 +824,187 @@ public class PracticeController {
   public Map<String, Object> deleteNotification(@PathVariable Long id) {
     entitlementGuard.requireCrmAccess();
     return notificationService.softDelete(id);
+  }
+
+  // —— Phase 5 finance (tax rates, invoices, payments, notes, expenses, ageing) ——
+
+  @GetMapping("/tax-rates")
+  public List<Map<String, Object>> listTaxRates() {
+    entitlementGuard.requireCrmAccess();
+    return taxRateService.list();
+  }
+
+  @PostMapping("/tax-rates")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createTaxRate(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return taxRateService.create(body);
+  }
+
+  @PatchMapping("/tax-rates/{id}")
+  public Map<String, Object> updateTaxRate(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return taxRateService.update(id, body);
+  }
+
+  @DeleteMapping("/tax-rates/{id}")
+  public Map<String, Object> deleteTaxRate(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return taxRateService.softDelete(id);
+  }
+
+  @PostMapping("/tax-rates/seed")
+  public List<Map<String, Object>> seedTaxRates() {
+    entitlementGuard.requireCrmAccess();
+    return taxRateService.seedDefaults();
+  }
+
+  @PostMapping("/tax/preview")
+  public Map<String, Object> previewTax(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return taxRateService.previewTax(body == null ? Map.of() : body);
+  }
+
+  @GetMapping("/invoices")
+  public List<Map<String, Object>> listInvoices(
+      @RequestParam(required = false) Long accountId,
+      @RequestParam(required = false) String status) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.list(accountId, status);
+  }
+
+  @GetMapping("/invoices/{id}")
+  public Map<String, Object> getInvoice(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.get(id);
+  }
+
+  @PostMapping("/invoices")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createInvoice(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.create(body);
+  }
+
+  @PatchMapping("/invoices/{id}")
+  public Map<String, Object> updateInvoice(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.updateDraft(id, body);
+  }
+
+  @PostMapping("/invoices/{id}/issue")
+  public Map<String, Object> issueInvoice(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.issue(id);
+  }
+
+  @PostMapping("/invoices/{id}/cancel")
+  public Map<String, Object> cancelInvoice(
+      @PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.cancel(id, body == null ? Map.of() : body);
+  }
+
+  @PostMapping("/invoices/{id}/payments")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> recordInvoicePayment(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.recordPayment(id, body);
+  }
+
+  @PostMapping("/invoices/{id}/credit-notes")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createCreditNote(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.createCreditNote(id, body);
+  }
+
+  @GetMapping("/invoices/{id}/pdf")
+  public ResponseEntity<byte[]> invoicePdf(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    byte[] pdf = invoiceService.pdf(id);
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"invoice-" + id + ".pdf\"")
+        .contentType(MediaType.APPLICATION_PDF)
+        .body(pdf);
+  }
+
+  @GetMapping(value = "/invoices/{id}/print", produces = MediaType.TEXT_HTML_VALUE)
+  public String invoicePrint(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.printHtml(id);
+  }
+
+  @GetMapping("/invoices/{id}/audit")
+  public List<Map<String, Object>> invoiceAudit(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return financeAuditService.list("INVOICE", id);
+  }
+
+  @GetMapping("/receivables/ageing")
+  public Map<String, Object> receivablesAgeing() {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.ageing();
+  }
+
+  @GetMapping("/receivables/summary")
+  public Map<String, Object> receivablesSummary() {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.receivablesSummary();
+  }
+
+  @GetMapping("/debit-notes")
+  public List<Map<String, Object>> listDebitNotes(@RequestParam(required = false) Long accountId) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.listDebitNotes(accountId);
+  }
+
+  @PostMapping("/debit-notes")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createDebitNote(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return invoiceService.createDebitNote(body);
+  }
+
+  @GetMapping("/expense-categories")
+  public List<Map<String, Object>> listExpenseCategories() {
+    entitlementGuard.requireCrmAccess();
+    return expenseService.listCategories();
+  }
+
+  @PostMapping("/expense-categories")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createExpenseCategory(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return expenseService.createCategory(body);
+  }
+
+  @PostMapping("/expense-categories/seed")
+  public List<Map<String, Object>> seedExpenseCategories() {
+    entitlementGuard.requireCrmAccess();
+    return expenseService.seedCategories();
+  }
+
+  @GetMapping("/expenses")
+  public List<Map<String, Object>> listExpenses() {
+    entitlementGuard.requireCrmAccess();
+    return expenseService.listExpenses();
+  }
+
+  @PostMapping("/expenses")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createExpense(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return expenseService.createExpense(body);
+  }
+
+  @DeleteMapping("/expenses/{id}")
+  public Map<String, Object> deleteExpense(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return expenseService.softDeleteExpense(id);
   }
 }
