@@ -146,6 +146,12 @@ public class PracticeController {
     return practiceFirmService.firmConfig();
   }
 
+  @PatchMapping("/firm")
+  public Map<String, Object> updateFirm(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return practiceFirmService.updateFirmProfile(body);
+  }
+
   @PostMapping("/firm/ensure-defaults")
   public Map<String, Object> ensureFirmDefaults() {
     entitlementGuard.requireCrmAccess();

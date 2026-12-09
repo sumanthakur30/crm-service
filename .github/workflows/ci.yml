@@ -19,10 +19,13 @@ jobs:
         run: mvn -B -DskipITs test
       - name: Verify Flyway migrations present
         run: |
+          # Paths match renumbered chain after V28–V44 practice/EC2 align (V40–V43 = former V28–V31 names).
           test -f src/main/resources/db/migration/V1__crm_core.sql
           test -f src/main/resources/db/migration/V9__phase4_enterprise_ai.sql
-          test -f src/main/resources/db/migration/V28__analytics_list_perf_indexes.sql
-          test -f src/main/resources/db/migration/V29__insurance_policy.sql
-          test -f src/main/resources/db/migration/V30__policy_renewal.sql
-          test -f src/main/resources/db/migration/V31__commission.sql
           test -f src/main/resources/db/migration/V10__pilot_accounts_merge_assignment.sql
+          test -f src/main/resources/db/migration/V40__analytics_list_perf_indexes.sql
+          test -f src/main/resources/db/migration/V41__insurance_policy.sql
+          test -f src/main/resources/db/migration/V42__policy_renewal.sql
+          test -f src/main/resources/db/migration/V43__commission.sql
+          test -f src/main/resources/db/migration/V49__practice_phase5_finance.sql
+          test -f src/main/resources/db/migration/V52__practice_letter_varchar.sql
