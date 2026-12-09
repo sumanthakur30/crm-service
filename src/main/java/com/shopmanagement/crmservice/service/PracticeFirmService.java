@@ -1,6 +1,7 @@
 package com.shopmanagement.crmservice.service;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,10 +18,13 @@ import com.shopmanagement.crmservice.persistence.repo.CrmOpportunityRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmTaskRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmTeamMemberRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmWorkspaceRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeAssignmentRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeClientSubscriptionRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeComplianceItemRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeProposalRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeServiceCategoryRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeServiceItemRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeTaskRepository;
 import com.shopmanagement.crmservice.support.TenantIds;
 
 @Service
@@ -36,9 +40,13 @@ public class PracticeFirmService {
   private final PracticeServiceItemRepository itemRepository;
   private final PracticeClientSubscriptionRepository subscriptionRepository;
   private final PracticeProposalRepository proposalRepository;
+  private final PracticeAssignmentRepository assignmentRepository;
+  private final PracticeTaskRepository practiceTaskRepository;
+  private final PracticeComplianceItemRepository complianceItemRepository;
   private final AccountContactService accountContactService;
   private final PracticeCatalogueService catalogueService;
   private final PracticeSubscriptionService subscriptionService;
+  private final PracticeAssignmentService assignmentService;
 
   public PracticeFirmService(
       CrmWorkspaceRepository workspaceRepository,
@@ -51,9 +59,13 @@ public class PracticeFirmService {
       PracticeServiceItemRepository itemRepository,
       PracticeClientSubscriptionRepository subscriptionRepository,
       PracticeProposalRepository proposalRepository,
+      PracticeAssignmentRepository assignmentRepository,
+      PracticeTaskRepository practiceTaskRepository,
+      PracticeComplianceItemRepository complianceItemRepository,
       AccountContactService accountContactService,
       PracticeCatalogueService catalogueService,
-      PracticeSubscriptionService subscriptionService) {
+      PracticeSubscriptionService subscriptionService,
+      PracticeAssignmentService assignmentService) {
     this.workspaceRepository = workspaceRepository;
     this.accountRepository = accountRepository;
     this.leadRepository = leadRepository;
@@ -64,9 +76,13 @@ public class PracticeFirmService {
     this.itemRepository = itemRepository;
     this.subscriptionRepository = subscriptionRepository;
     this.proposalRepository = proposalRepository;
+    this.assignmentRepository = assignmentRepository;
+    this.practiceTaskRepository = practiceTaskRepository;
+    this.complianceItemRepository = complianceItemRepository;
     this.accountContactService = accountContactService;
     this.catalogueService = catalogueService;
     this.subscriptionService = subscriptionService;
+    this.assignmentService = assignmentService;
   }
 
   @Transactional(readOnly = true)
@@ -151,6 +167,24 @@ public class PracticeFirmService {
     long openProposals =
         proposalRepository.countByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "DRAFT")
             + proposalRepository.countByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "SENT");
+    List<String> closedAssignment = List.of("COMPLETED", "CANCELLED");
+    List<String> closedPracticeTasks = List.of("COMPLETED", "CANCELLED");
+    long openAssignments =
+        assignmentRepository.countByTenantIdAndDeletedAtIsNullAndStatusNotIn(
+            tenantId, closedAssignment);
+    long openPracticeTasks =
+        practiceTaskRepository.countByTenantIdAndDeletedAtIsNullAndStatusNotIn(
+            tenantId, closedPracticeTasks);
+    LocalDate today = LocalDate.now();
+    long overdueAssignments =
+        assignmentRepository.countByTenantIdAndDueDateBeforeAndDeletedAtIsNullAndStatusNotIn(
+            tenantId, today, closedAssignment);
+    long dueThisWeek =
+        assignmentRepository.countByTenantIdAndDueDateBetweenAndDeletedAtIsNullAndStatusNotIn(
+            tenantId, today, today.plusDays(7), closedAssignment);
+    long complianceMasters = complianceItemRepository.countByTenantIdAndActiveTrueAndDeletedAtIsNull(tenantId);
+    long filedConfirmed =
+        assignmentRepository.countByTenantIdAndComplianceStatusAndDeletedAtIsNull(tenantId, "FILED");
 
     Map<String, Object> business = new LinkedHashMap<>();
     business.put("teamActive", teamActive);
@@ -169,18 +203,21 @@ public class PracticeFirmService {
     client.put("live", true);
 
     Map<String, Object> work = new LinkedHashMap<>();
-    work.put("openTasks", openTasks);
-    work.put("overdueTasks", overdueTasks);
+    work.put("openTasks", openPracticeTasks > 0 ? openPracticeTasks : openTasks);
+    work.put("overdueTasks", overdueAssignments > 0 ? overdueAssignments : overdueTasks);
+    work.put("openAssignments", openAssignments);
+    work.put("openPracticeTasks", openPracticeTasks);
     work.put("openEngagements", openDeals);
+    work.put("crmSlaOpenTasks", openTasks);
     work.put("live", true);
-    work.put("note", "Assignment depth arrives in Phase 3");
 
     Map<String, Object> compliance = new LinkedHashMap<>();
-    compliance.put("dueThisWeek", null);
-    compliance.put("overdue", null);
-    compliance.put("live", false);
+    compliance.put("dueThisWeek", dueThisWeek);
+    compliance.put("overdue", overdueAssignments);
+    compliance.put("masterItems", complianceMasters);
+    compliance.put("filed", filedConfirmed);
+    compliance.put("live", true);
     compliance.put("phase", 3);
-    compliance.put("placeholder", "Statutory calendar not seeded yet");
 
     Map<String, Object> financial = new LinkedHashMap<>();
     financial.put("invoicesDue", null);
@@ -206,21 +243,39 @@ public class PracticeFirmService {
     String tenantId = TenantIds.require();
     Map<String, Object> summary = accountContactService.accountSummary(accountId);
     List<Map<String, Object>> subscriptions = subscriptionService.list(accountId, null);
+    List<Map<String, Object>> assignments = assignmentService.list(accountId, null, null);
     long subCount =
         subscriptionRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
+    long assignmentCount =
+        assignmentRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
+    long practiceTaskCount =
+        practiceTaskRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
     Map<String, Object> tabs = new LinkedHashMap<>();
     tabs.put("overview", Map.of("available", true));
     tabs.put("contacts", Map.of("available", true, "count", ((List<?>) summary.get("contacts")).size()));
     tabs.put(
         "services",
         Map.of("available", true, "count", subCount, "phase", 2));
-    tabs.put("work", Map.of("available", true, "phase", 3, "placeholder", true));
-    tabs.put("compliance", Map.of("available", false, "phase", 3, "placeholder", true));
+    tabs.put(
+        "work",
+        Map.of(
+            "available",
+            true,
+            "phase",
+            3,
+            "assignmentCount",
+            assignmentCount,
+            "taskCount",
+            practiceTaskCount));
+    tabs.put(
+        "compliance",
+        Map.of("available", true, "phase", 3, "assignmentCount", assignmentCount));
     tabs.put("finance", Map.of("available", false, "phase", 5, "placeholder", true));
     tabs.put("documents", Map.of("available", false, "phase", 4, "placeholder", true));
     Map<String, Object> out = new LinkedHashMap<>(summary);
     out.put("tabs", tabs);
     out.put("subscriptions", subscriptions);
+    out.put("assignments", assignments);
     out.put("hub", "CLIENT_360");
     return out;
   }
