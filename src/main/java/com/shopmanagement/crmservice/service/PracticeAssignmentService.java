@@ -30,18 +30,21 @@ public class PracticeAssignmentService {
   private final PracticeComplianceItemRepository complianceItemRepository;
   private final CrmAccountRepository accountRepository;
   private final PracticeTaskService taskService;
+  private final PracticeNotificationService notificationService;
 
   public PracticeAssignmentService(
       PracticeAssignmentRepository assignmentRepository,
       PracticeClientSubscriptionRepository subscriptionRepository,
       PracticeComplianceItemRepository complianceItemRepository,
       CrmAccountRepository accountRepository,
-      PracticeTaskService taskService) {
+      PracticeTaskService taskService,
+      PracticeNotificationService notificationService) {
     this.assignmentRepository = assignmentRepository;
     this.subscriptionRepository = subscriptionRepository;
     this.complianceItemRepository = complianceItemRepository;
     this.accountRepository = accountRepository;
     this.taskService = taskService;
+    this.notificationService = notificationService;
   }
 
   @Transactional(readOnly = true)
@@ -176,6 +179,29 @@ public class PracticeAssignmentService {
     PracticeAssignmentEntity saved = assignmentRepository.save(a);
     if (Boolean.TRUE.equals(boolObj(body.get("createDefaultTask")))) {
       taskService.createDefaultForAssignment(saved);
+    }
+    if (saved.getAssigneeUserId() != null && !saved.getAssigneeUserId().isBlank()) {
+      Map<String, Object> n = new LinkedHashMap<>();
+      n.put("eventType", "TASK_ASSIGNED");
+      n.put("title", "Assignment: " + saved.getTitle());
+      n.put("body", "Period " + saved.getPeriodKey());
+      n.put("accountId", saved.getAccountId());
+      n.put("targetType", "ASSIGNMENT");
+      n.put("targetId", saved.getId());
+      n.put("recipientUserId", saved.getAssigneeUserId());
+      n.put("channel", "IN_APP");
+      notificationService.createInternal(n);
+    }
+    if (saved.getComplianceItemId() != null && saved.getDueDate() != null) {
+      Map<String, Object> n = new LinkedHashMap<>();
+      n.put("eventType", "COMPLIANCE_DUE");
+      n.put("title", "Compliance due: " + saved.getTitle());
+      n.put("body", "Due " + saved.getDueDate());
+      n.put("accountId", saved.getAccountId());
+      n.put("targetType", "ASSIGNMENT");
+      n.put("targetId", saved.getId());
+      n.put("channel", "IN_APP");
+      notificationService.createInternal(n);
     }
     return toMap(saved);
   }

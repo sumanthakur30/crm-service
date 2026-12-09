@@ -20,7 +20,11 @@ import com.shopmanagement.crmservice.persistence.repo.CrmTeamMemberRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmWorkspaceRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeAssignmentRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeClientSubscriptionRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeCommunicationLogRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeComplianceItemRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeDocumentRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeDocumentRequestRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeNotificationRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeProposalRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeServiceCategoryRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeServiceItemRepository;
@@ -43,10 +47,17 @@ public class PracticeFirmService {
   private final PracticeAssignmentRepository assignmentRepository;
   private final PracticeTaskRepository practiceTaskRepository;
   private final PracticeComplianceItemRepository complianceItemRepository;
+  private final PracticeDocumentRepository documentRepository;
+  private final PracticeDocumentRequestRepository documentRequestRepository;
+  private final PracticeCommunicationLogRepository communicationLogRepository;
+  private final PracticeNotificationRepository notificationRepository;
   private final AccountContactService accountContactService;
   private final PracticeCatalogueService catalogueService;
   private final PracticeSubscriptionService subscriptionService;
   private final PracticeAssignmentService assignmentService;
+  private final PracticeDocumentService documentService;
+  private final PracticeDocumentRequestService documentRequestService;
+  private final PracticeCommunicationService communicationService;
 
   public PracticeFirmService(
       CrmWorkspaceRepository workspaceRepository,
@@ -62,10 +73,17 @@ public class PracticeFirmService {
       PracticeAssignmentRepository assignmentRepository,
       PracticeTaskRepository practiceTaskRepository,
       PracticeComplianceItemRepository complianceItemRepository,
+      PracticeDocumentRepository documentRepository,
+      PracticeDocumentRequestRepository documentRequestRepository,
+      PracticeCommunicationLogRepository communicationLogRepository,
+      PracticeNotificationRepository notificationRepository,
       AccountContactService accountContactService,
       PracticeCatalogueService catalogueService,
       PracticeSubscriptionService subscriptionService,
-      PracticeAssignmentService assignmentService) {
+      PracticeAssignmentService assignmentService,
+      PracticeDocumentService documentService,
+      PracticeDocumentRequestService documentRequestService,
+      PracticeCommunicationService communicationService) {
     this.workspaceRepository = workspaceRepository;
     this.accountRepository = accountRepository;
     this.leadRepository = leadRepository;
@@ -79,10 +97,17 @@ public class PracticeFirmService {
     this.assignmentRepository = assignmentRepository;
     this.practiceTaskRepository = practiceTaskRepository;
     this.complianceItemRepository = complianceItemRepository;
+    this.documentRepository = documentRepository;
+    this.documentRequestRepository = documentRequestRepository;
+    this.communicationLogRepository = communicationLogRepository;
+    this.notificationRepository = notificationRepository;
     this.accountContactService = accountContactService;
     this.catalogueService = catalogueService;
     this.subscriptionService = subscriptionService;
     this.assignmentService = assignmentService;
+    this.documentService = documentService;
+    this.documentRequestService = documentRequestService;
+    this.communicationService = communicationService;
   }
 
   @Transactional(readOnly = true)
@@ -244,12 +269,23 @@ public class PracticeFirmService {
     Map<String, Object> summary = accountContactService.accountSummary(accountId);
     List<Map<String, Object>> subscriptions = subscriptionService.list(accountId, null);
     List<Map<String, Object>> assignments = assignmentService.list(accountId, null, null);
+    List<Map<String, Object>> documents = documentService.listDocuments(accountId, null, null);
+    List<Map<String, Object>> documentRequests = documentRequestService.list(accountId, null);
+    List<Map<String, Object>> communications = communicationService.list(accountId);
     long subCount =
         subscriptionRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
     long assignmentCount =
         assignmentRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
     long practiceTaskCount =
         practiceTaskRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
+    long documentCount =
+        documentRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
+    long requestCount =
+        documentRequestRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
+    long commCount =
+        communicationLogRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
+    long unreadNotifications =
+        notificationRepository.countByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "UNREAD");
     Map<String, Object> tabs = new LinkedHashMap<>();
     tabs.put("overview", Map.of("available", true));
     tabs.put("contacts", Map.of("available", true, "count", ((List<?>) summary.get("contacts")).size()));
@@ -271,11 +307,28 @@ public class PracticeFirmService {
         "compliance",
         Map.of("available", true, "phase", 3, "assignmentCount", assignmentCount));
     tabs.put("finance", Map.of("available", false, "phase", 5, "placeholder", true));
-    tabs.put("documents", Map.of("available", false, "phase", 4, "placeholder", true));
+    tabs.put(
+        "documents",
+        Map.of(
+            "available",
+            true,
+            "phase",
+            4,
+            "documentCount",
+            documentCount,
+            "requestCount",
+            requestCount));
+    tabs.put(
+        "communications",
+        Map.of("available", true, "phase", 4, "count", commCount));
     Map<String, Object> out = new LinkedHashMap<>(summary);
     out.put("tabs", tabs);
     out.put("subscriptions", subscriptions);
     out.put("assignments", assignments);
+    out.put("documents", documents);
+    out.put("documentRequests", documentRequests);
+    out.put("communications", communications);
+    out.put("notificationsUnread", unreadNotifications);
     out.put("hub", "CLIENT_360");
     return out;
   }

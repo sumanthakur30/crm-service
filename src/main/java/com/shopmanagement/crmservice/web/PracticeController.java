@@ -16,16 +16,23 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.shopmanagement.crmservice.entitlement.CrmEntitlementGuard;
+import com.shopmanagement.crmservice.practice.PracticeDocStatuses;
 import com.shopmanagement.crmservice.practice.PracticeEntityTypes;
 import com.shopmanagement.crmservice.practice.PracticeWorkflowStatuses;
 import com.shopmanagement.crmservice.service.PracticeAssignmentService;
 import com.shopmanagement.crmservice.service.PracticeCatalogueService;
+import com.shopmanagement.crmservice.service.PracticeCommunicationService;
 import com.shopmanagement.crmservice.service.PracticeComplianceService;
+import com.shopmanagement.crmservice.service.PracticeDocumentRequestService;
+import com.shopmanagement.crmservice.service.PracticeDocumentService;
 import com.shopmanagement.crmservice.service.PracticeFirmService;
+import com.shopmanagement.crmservice.service.PracticeNotificationService;
 import com.shopmanagement.crmservice.service.PracticeProposalService;
 import com.shopmanagement.crmservice.service.PracticeRecurringWorkService;
 import com.shopmanagement.crmservice.service.PracticeReminderService;
@@ -34,7 +41,7 @@ import com.shopmanagement.crmservice.service.PracticeTaskService;
 
 /**
  * CA/CS Practice Management — firm config, Client 360, catalogue, subscriptions, proposals,
- * assignments, tasks, compliance calendar, recurring engine (Phase 1–3).
+ * assignments, tasks, compliance, documents, communications, notifications (Phase 1–4).
  * Additive under /api/v1/crm/practice/**; does not alter retail shop paths.
  */
 @RestController
@@ -50,6 +57,10 @@ public class PracticeController {
   private final PracticeComplianceService complianceService;
   private final PracticeRecurringWorkService recurringWorkService;
   private final PracticeReminderService reminderService;
+  private final PracticeDocumentService documentService;
+  private final PracticeDocumentRequestService documentRequestService;
+  private final PracticeCommunicationService communicationService;
+  private final PracticeNotificationService notificationService;
   private final CrmEntitlementGuard entitlementGuard;
 
   public PracticeController(
@@ -62,6 +73,10 @@ public class PracticeController {
       PracticeComplianceService complianceService,
       PracticeRecurringWorkService recurringWorkService,
       PracticeReminderService reminderService,
+      PracticeDocumentService documentService,
+      PracticeDocumentRequestService documentRequestService,
+      PracticeCommunicationService communicationService,
+      PracticeNotificationService notificationService,
       CrmEntitlementGuard entitlementGuard) {
     this.practiceFirmService = practiceFirmService;
     this.catalogueService = catalogueService;
@@ -72,6 +87,10 @@ public class PracticeController {
     this.complianceService = complianceService;
     this.recurringWorkService = recurringWorkService;
     this.reminderService = reminderService;
+    this.documentService = documentService;
+    this.documentRequestService = documentRequestService;
+    this.communicationService = communicationService;
+    this.notificationService = notificationService;
     this.entitlementGuard = entitlementGuard;
   }
 
@@ -307,7 +326,12 @@ public class PracticeController {
         "assignment", PracticeWorkflowStatuses.ASSIGNMENT.stream().sorted().toList(),
         "task", PracticeWorkflowStatuses.TASK.stream().sorted().toList(),
         "compliance", PracticeWorkflowStatuses.COMPLIANCE.stream().sorted().toList(),
-        "reminder", PracticeWorkflowStatuses.REMINDER.stream().sorted().toList());
+        "reminder", PracticeWorkflowStatuses.REMINDER.stream().sorted().toList(),
+        "documentRequest", PracticeDocStatuses.DOCUMENT_REQUEST.stream().sorted().toList(),
+        "document", PracticeDocStatuses.DOCUMENT.stream().sorted().toList(),
+        "communicationChannel", PracticeDocStatuses.COMM_CHANNEL.stream().sorted().toList(),
+        "notificationEvent", PracticeDocStatuses.NOTIFICATION_EVENT.stream().sorted().toList(),
+        "notificationStatus", PracticeDocStatuses.NOTIFICATION_STATUS.stream().sorted().toList());
   }
 
   // —— Assignments ——
@@ -517,5 +541,272 @@ public class PracticeController {
   public Map<String, Object> deleteReminder(@PathVariable Long id) {
     entitlementGuard.requireCrmAccess();
     return reminderService.softDelete(id);
+  }
+
+  // —— Document categories / folders / vault (Phase 4) ——
+
+  @GetMapping("/document-categories")
+  public List<Map<String, Object>> listDocumentCategories(
+      @RequestParam(required = false) Boolean activeOnly) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.listCategories(activeOnly);
+  }
+
+  @PostMapping("/document-categories")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createDocumentCategory(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.createCategory(body);
+  }
+
+  @PostMapping("/document-categories/seed")
+  public List<Map<String, Object>> seedDocumentCategories() {
+    entitlementGuard.requireCrmAccess();
+    return documentService.seedCategories();
+  }
+
+  @GetMapping("/document-folders")
+  public List<Map<String, Object>> listDocumentFolders(
+      @RequestParam Long accountId, @RequestParam(required = false) String fiscalYear) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.listFolders(accountId, fiscalYear);
+  }
+
+  @PostMapping("/document-folders")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createDocumentFolder(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.createFolder(body);
+  }
+
+  @PostMapping("/document-folders/ensure-fy")
+  public Map<String, Object> ensureFyFolders(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    Long accountId =
+        body.get("accountId") instanceof Number n
+            ? n.longValue()
+            : Long.parseLong(String.valueOf(body.get("accountId")));
+    String fy = body.get("fiscalYear") == null ? null : String.valueOf(body.get("fiscalYear"));
+    return documentService.ensureFyFolders(accountId, fy);
+  }
+
+  @GetMapping("/documents")
+  public List<Map<String, Object>> listDocuments(
+      @RequestParam(required = false) Long accountId,
+      @RequestParam(required = false) Long folderId,
+      @RequestParam(required = false) Long documentRequestId) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.listDocuments(accountId, folderId, documentRequestId);
+  }
+
+  @GetMapping("/documents/{id}")
+  public Map<String, Object> getDocument(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.getDocument(id);
+  }
+
+  @GetMapping("/documents/{id}/versions")
+  public List<Map<String, Object>> listDocumentVersions(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.listVersions(id);
+  }
+
+  @PostMapping("/documents")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> uploadDocumentJson(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.uploadJson(body);
+  }
+
+  @PostMapping(value = "/documents/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> uploadDocumentMultipart(
+      @RequestParam Long accountId,
+      @RequestPart("file") MultipartFile file,
+      @RequestParam(required = false) Long folderId,
+      @RequestParam(required = false) Long categoryId,
+      @RequestParam(required = false) String title,
+      @RequestParam(required = false) Long taskId,
+      @RequestParam(required = false) Long assignmentId,
+      @RequestParam(required = false) Long complianceItemId,
+      @RequestParam(required = false) Long documentRequestId,
+      @RequestParam(required = false) Long documentId,
+      @RequestParam(required = false) String uploadedBy,
+      @RequestParam(required = false) String changeNote,
+      @RequestParam(required = false) String fiscalYear) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.uploadMultipart(
+        accountId,
+        file,
+        folderId,
+        categoryId,
+        title,
+        taskId,
+        assignmentId,
+        complianceItemId,
+        documentRequestId,
+        documentId,
+        uploadedBy,
+        changeNote,
+        fiscalYear);
+  }
+
+  @GetMapping("/documents/{id}/download")
+  public ResponseEntity<byte[]> downloadDocument(
+      @PathVariable Long id, @RequestParam(required = false) Integer version) {
+    entitlementGuard.requireCrmAccess();
+    Map<String, Object> meta = documentService.downloadMeta(id, version);
+    byte[] bytes = documentService.downloadContent(id, version);
+    String fileName = String.valueOf(meta.getOrDefault("fileName", "document-" + id));
+    String contentType = String.valueOf(meta.getOrDefault("contentType", MediaType.APPLICATION_OCTET_STREAM_VALUE));
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"")
+        .contentType(MediaType.parseMediaType(contentType))
+        .body(bytes);
+  }
+
+  @GetMapping("/documents/{id}/preview")
+  public ResponseEntity<byte[]> previewDocument(
+      @PathVariable Long id, @RequestParam(required = false) Integer version) {
+    entitlementGuard.requireCrmAccess();
+    Map<String, Object> meta = documentService.downloadMeta(id, version);
+    byte[] bytes = documentService.downloadContent(id, version);
+    String contentType = String.valueOf(meta.getOrDefault("contentType", MediaType.APPLICATION_OCTET_STREAM_VALUE));
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+        .contentType(MediaType.parseMediaType(contentType))
+        .body(bytes);
+  }
+
+  @PatchMapping("/documents/{id}")
+  public Map<String, Object> updateDocument(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.updateDocument(id, body);
+  }
+
+  @DeleteMapping("/documents/{id}")
+  public Map<String, Object> deleteDocument(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return documentService.softDelete(id);
+  }
+
+  // —— Document requests ——
+
+  @GetMapping("/document-requests")
+  public List<Map<String, Object>> listDocumentRequests(
+      @RequestParam(required = false) Long accountId,
+      @RequestParam(required = false) String status) {
+    entitlementGuard.requireCrmAccess();
+    return documentRequestService.list(accountId, status);
+  }
+
+  @GetMapping("/document-requests/{id}")
+  public Map<String, Object> getDocumentRequest(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return documentRequestService.get(id);
+  }
+
+  @PostMapping("/document-requests")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createDocumentRequest(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return documentRequestService.create(body);
+  }
+
+  @PatchMapping("/document-requests/{id}")
+  public Map<String, Object> updateDocumentRequest(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return documentRequestService.update(id, body);
+  }
+
+  @PostMapping("/document-requests/{id}/transition")
+  public Map<String, Object> transitionDocumentRequest(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    String status = body == null ? null : String.valueOf(body.get("status"));
+    return documentRequestService.transition(id, status, body == null ? Map.of() : body);
+  }
+
+  @DeleteMapping("/document-requests/{id}")
+  public Map<String, Object> deleteDocumentRequest(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return documentRequestService.softDelete(id);
+  }
+
+  // —— Communication log ——
+
+  @GetMapping("/communications")
+  public List<Map<String, Object>> listCommunications(@RequestParam Long accountId) {
+    entitlementGuard.requireCrmAccess();
+    return communicationService.list(accountId);
+  }
+
+  @GetMapping("/communications/{id}")
+  public Map<String, Object> getCommunication(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return communicationService.get(id);
+  }
+
+  @PostMapping("/communications")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createCommunication(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return communicationService.create(body);
+  }
+
+  @PatchMapping("/communications/{id}")
+  public Map<String, Object> updateCommunication(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return communicationService.update(id, body);
+  }
+
+  @DeleteMapping("/communications/{id}")
+  public Map<String, Object> deleteCommunication(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return communicationService.softDelete(id);
+  }
+
+  // —— In-app notifications ——
+
+  @GetMapping("/notifications")
+  public List<Map<String, Object>> listNotifications(
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) String recipientUserId) {
+    entitlementGuard.requireCrmAccess();
+    return notificationService.list(status, recipientUserId);
+  }
+
+  @GetMapping("/notifications/summary")
+  public Map<String, Object> notificationSummary() {
+    entitlementGuard.requireCrmAccess();
+    return notificationService.summary();
+  }
+
+  @PostMapping("/notifications")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createNotification(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return notificationService.create(body);
+  }
+
+  @PostMapping("/notifications/{id}/read")
+  public Map<String, Object> markNotificationRead(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return notificationService.markRead(id);
+  }
+
+  @PostMapping("/notifications/{id}/dismiss")
+  public Map<String, Object> dismissNotification(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return notificationService.dismiss(id);
+  }
+
+  @DeleteMapping("/notifications/{id}")
+  public Map<String, Object> deleteNotification(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return notificationService.softDelete(id);
   }
 }
