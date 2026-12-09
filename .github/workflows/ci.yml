@@ -29,3 +29,4 @@ jobs:
           test -f src/main/resources/db/migration/V43__commission.sql
           test -f src/main/resources/db/migration/V49__practice_phase5_finance.sql
           test -f src/main/resources/db/migration/V52__practice_letter_varchar.sql
+          test -f src/main/resources/db/migration/V53__motor_insurance.sql

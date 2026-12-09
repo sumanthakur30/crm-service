@@ -46,18 +46,21 @@ public class PolicyRenewalService {
   private final CrmTaskRepository taskRepository;
   private final TimelineService timelineService;
   private final SequenceService sequenceService;
+  private final PolicyVehicleService policyVehicleService;
 
   public PolicyRenewalService(
       CrmPolicyRenewalRepository renewalRepository,
       CrmPolicyRepository policyRepository,
       CrmTaskRepository taskRepository,
       TimelineService timelineService,
-      SequenceService sequenceService) {
+      SequenceService sequenceService,
+      PolicyVehicleService policyVehicleService) {
     this.renewalRepository = renewalRepository;
     this.policyRepository = policyRepository;
     this.taskRepository = taskRepository;
     this.timelineService = timelineService;
     this.sequenceService = sequenceService;
+    this.policyVehicleService = policyVehicleService;
   }
 
   @Transactional(readOnly = true)
@@ -298,16 +301,20 @@ public class PolicyRenewalService {
     if ("LAPSED".equals(outcome)) {
       policy.setStatus("LAPSED");
     } else if ("RENEWED".equals(outcome)) {
-      if (renewedPolicyId != null) {
-        policy.setStatus("RENEWED");
-      } else {
-        policy.setStatus("RENEWED");
-      }
+      policy.setStatus("RENEWED");
     }
     policy.touch();
     policyRepository.save(policy);
 
     completeOpenTasks(r.getTenantId(), r.getPolicyId());
+
+    // Motor: copy vehicle schedule onto successor; prior policy rows keep history.
+    boolean copyVehicles =
+        body.get("copyVehicles") == null || Boolean.TRUE.equals(body.get("copyVehicles"));
+    List<Map<String, Object>> copiedVehicles = List.of();
+    if ("RENEWED".equals(outcome) && renewedPolicyId != null && copyVehicles) {
+      copiedVehicles = policyVehicleService.copySchedule(r.getPolicyId(), renewedPolicyId);
+    }
 
     timelineService.recordEvent(
         "POLICY",
@@ -319,7 +326,11 @@ public class PolicyRenewalService {
             r.getId(),
             "renewedPolicyId",
             renewedPolicyId == null ? "" : renewedPolicyId));
-    return toMap(r);
+    Map<String, Object> out = toMap(r);
+    if (!copiedVehicles.isEmpty()) {
+      out.put("copiedVehicleCount", copiedVehicles.size());
+    }
+    return out;
   }
 
   private void ensureDueTask(CrmPolicyRenewalEntity r, CrmPolicyEntity policy) {
