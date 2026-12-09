@@ -72,6 +72,9 @@ class CrmEntitlementGuardTest {
     assertThat(modules.get("policies")).isTrue();
     assertThat(modules.get("renewals")).isTrue();
     assertThat(modules.get("commission")).isTrue();
+    assertThat(modules.get("motorDashboard")).isTrue();
+    assertThat(modules.get("vehicles")).isTrue();
+    assertThat(modules.get("motorPolicies")).isTrue();
   }
 
   @Test
@@ -111,6 +114,9 @@ class CrmEntitlementGuardTest {
     assertThat(modules.get("policies")).isFalse();
     assertThat(modules.get("renewals")).isFalse();
     assertThat(modules.get("commission")).isFalse();
+    assertThat(modules.get("motorDashboard")).isFalse();
+    assertThat(modules.get("vehicles")).isFalse();
+    assertThat(modules.get("motorPolicies")).isFalse();
   }
 
   @Test
