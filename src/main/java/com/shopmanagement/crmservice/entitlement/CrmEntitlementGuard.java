@@ -156,6 +156,10 @@ public class CrmEntitlementGuard {
     modules.put("policies", insuranceOn);
     modules.put("renewals", insuranceOn);
     modules.put("commission", insuranceOn);
+    // Motor Insurance Phase 1 — same FEATURE_CRM_INSURANCE gate (no separate FEATURE_CRM_MOTOR).
+    modules.put("motorDashboard", insuranceOn);
+    modules.put("vehicles", insuranceOn);
+    modules.put("motorPolicies", insuranceOn);
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("checksEnabled", checksOn);
