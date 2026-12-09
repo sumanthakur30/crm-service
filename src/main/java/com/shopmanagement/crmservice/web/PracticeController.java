@@ -31,10 +31,12 @@ import com.shopmanagement.crmservice.service.PracticeCommunicationService;
 import com.shopmanagement.crmservice.service.PracticeComplianceService;
 import com.shopmanagement.crmservice.service.PracticeDocumentRequestService;
 import com.shopmanagement.crmservice.service.PracticeDocumentService;
+import com.shopmanagement.crmservice.service.PracticeEmployeeService;
 import com.shopmanagement.crmservice.service.PracticeExpenseService;
 import com.shopmanagement.crmservice.service.PracticeFirmService;
 import com.shopmanagement.crmservice.service.PracticeFinanceAuditService;
 import com.shopmanagement.crmservice.service.PracticeInvoiceService;
+import com.shopmanagement.crmservice.service.PracticeMisService;
 import com.shopmanagement.crmservice.service.PracticeNotificationService;
 import com.shopmanagement.crmservice.service.PracticeProposalService;
 import com.shopmanagement.crmservice.service.PracticeRecurringWorkService;
@@ -42,11 +44,12 @@ import com.shopmanagement.crmservice.service.PracticeReminderService;
 import com.shopmanagement.crmservice.service.PracticeSubscriptionService;
 import com.shopmanagement.crmservice.service.PracticeTaskService;
 import com.shopmanagement.crmservice.service.PracticeTaxRateService;
+import com.shopmanagement.crmservice.service.PracticeTimesheetService;
 
 /**
  * CA/CS Practice Management — firm config, Client 360, catalogue, subscriptions, proposals,
- * assignments, tasks, compliance, documents, communications, notifications, finance (Phase 1–5).
- * Additive under /api/v1/crm/practice/**; does not alter retail shop paths.
+ * assignments, tasks, compliance, documents, communications, notifications, finance, MIS (Phase
+ * 1–6). Additive under /api/v1/crm/practice/**; does not alter retail shop paths.
  */
 @RestController
 @RequestMapping("/api/v1/crm/practice")
@@ -69,6 +72,9 @@ public class PracticeController {
   private final PracticeInvoiceService invoiceService;
   private final PracticeExpenseService expenseService;
   private final PracticeFinanceAuditService financeAuditService;
+  private final PracticeEmployeeService employeeService;
+  private final PracticeTimesheetService timesheetService;
+  private final PracticeMisService misService;
   private final CrmEntitlementGuard entitlementGuard;
 
   public PracticeController(
@@ -89,6 +95,9 @@ public class PracticeController {
       PracticeInvoiceService invoiceService,
       PracticeExpenseService expenseService,
       PracticeFinanceAuditService financeAuditService,
+      PracticeEmployeeService employeeService,
+      PracticeTimesheetService timesheetService,
+      PracticeMisService misService,
       CrmEntitlementGuard entitlementGuard) {
     this.practiceFirmService = practiceFirmService;
     this.catalogueService = catalogueService;
@@ -107,6 +116,9 @@ public class PracticeController {
     this.invoiceService = invoiceService;
     this.expenseService = expenseService;
     this.financeAuditService = financeAuditService;
+    this.employeeService = employeeService;
+    this.timesheetService = timesheetService;
+    this.misService = misService;
     this.entitlementGuard = entitlementGuard;
   }
 
@@ -1006,5 +1018,156 @@ public class PracticeController {
   public Map<String, Object> deleteExpense(@PathVariable Long id) {
     entitlementGuard.requireCrmAccess();
     return expenseService.softDeleteExpense(id);
+  }
+
+  // —— Phase 6 MIS: employees, timesheets, profitability, exceptions, briefing ——
+
+  @GetMapping("/employees")
+  public List<Map<String, Object>> listEmployees(
+      @RequestParam(required = false) Boolean activeOnly) {
+    entitlementGuard.requireCrmAccess();
+    return employeeService.list(activeOnly);
+  }
+
+  @GetMapping("/employees/workload")
+  public List<Map<String, Object>> employeeWorkload() {
+    entitlementGuard.requireCrmAccess();
+    return employeeService.workload();
+  }
+
+  @PostMapping("/employees/suggest-assignee")
+  public Map<String, Object> suggestAssignee(@RequestBody(required = false) Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return employeeService.suggestAssignee(body == null ? Map.of() : body);
+  }
+
+  @GetMapping("/employees/{id}")
+  public Map<String, Object> getEmployee(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return employeeService.get(id);
+  }
+
+  @PostMapping("/employees")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createEmployee(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return employeeService.create(body);
+  }
+
+  @PatchMapping("/employees/{id}")
+  public Map<String, Object> updateEmployee(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return employeeService.update(id, body);
+  }
+
+  @DeleteMapping("/employees/{id}")
+  public Map<String, Object> deleteEmployee(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return employeeService.softDelete(id);
+  }
+
+  @GetMapping("/timesheets")
+  public List<Map<String, Object>> listTimesheets(
+      @RequestParam(required = false) Long employeeId,
+      @RequestParam(required = false) Long accountId,
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+              iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+          LocalDate from,
+      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+              iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+          LocalDate to) {
+    entitlementGuard.requireCrmAccess();
+    return timesheetService.list(employeeId, accountId, status, from, to);
+  }
+
+  @GetMapping("/timesheets/{id}")
+  public Map<String, Object> getTimesheet(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return timesheetService.get(id);
+  }
+
+  @PostMapping("/timesheets")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Map<String, Object> createTimesheet(@RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return timesheetService.create(body);
+  }
+
+  @PatchMapping("/timesheets/{id}")
+  public Map<String, Object> updateTimesheet(
+      @PathVariable Long id, @RequestBody Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return timesheetService.update(id, body);
+  }
+
+  @PostMapping("/timesheets/{id}/submit")
+  public Map<String, Object> submitTimesheet(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return timesheetService.submit(id);
+  }
+
+  @PostMapping("/timesheets/{id}/approve")
+  public Map<String, Object> approveTimesheet(
+      @PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return timesheetService.approve(id, body == null ? Map.of() : body);
+  }
+
+  @PostMapping("/timesheets/{id}/reject")
+  public Map<String, Object> rejectTimesheet(
+      @PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    entitlementGuard.requireCrmAccess();
+    return timesheetService.reject(id, body == null ? Map.of() : body);
+  }
+
+  @DeleteMapping("/timesheets/{id}")
+  public Map<String, Object> deleteTimesheet(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return timesheetService.softDelete(id);
+  }
+
+  @GetMapping("/mis/profitability")
+  public Map<String, Object> profitability(
+      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+              iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+          LocalDate from,
+      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+              iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+          LocalDate to,
+      @RequestParam(required = false) Long accountId) {
+    entitlementGuard.requireCrmAccess();
+    return misService.profitability(from, to, accountId);
+  }
+
+  @GetMapping("/mis/exceptions")
+  public Map<String, Object> exceptions() {
+    entitlementGuard.requireCrmAccess();
+    return misService.exceptions();
+  }
+
+  @GetMapping("/mis/partner-briefing")
+  public Map<String, Object> partnerBriefing() {
+    entitlementGuard.requireCrmAccess();
+    return misService.partnerBriefing();
+  }
+
+  @GetMapping(value = "/mis/export.csv", produces = "text/csv")
+  public ResponseEntity<String> exportMisCsv(
+      @RequestParam String report,
+      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+              iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+          LocalDate from,
+      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+              iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+          LocalDate to) {
+    entitlementGuard.requireCrmAccess();
+    String csv = misService.exportCsv(report, from, to);
+    String filename = "practice-" + report + ".csv";
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+        .contentType(new MediaType("text", "csv"))
+        .body(csv);
   }
 }

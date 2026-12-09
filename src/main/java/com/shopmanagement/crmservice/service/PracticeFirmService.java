@@ -24,12 +24,15 @@ import com.shopmanagement.crmservice.persistence.repo.PracticeCommunicationLogRe
 import com.shopmanagement.crmservice.persistence.repo.PracticeComplianceItemRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeDocumentRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeDocumentRequestRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeEmployeeRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeInvoiceRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeNotificationRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeProposalRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeServiceCategoryRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeServiceItemRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeTaskRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeTimesheetRepository;
+import com.shopmanagement.crmservice.practice.PracticeMisStatuses;
 import com.shopmanagement.crmservice.support.TenantIds;
 
 @Service
@@ -62,6 +65,9 @@ public class PracticeFirmService {
   private final PracticeInvoiceService invoiceService;
   private final PracticeExpenseService expenseService;
   private final PracticeInvoiceRepository invoiceRepository;
+  private final PracticeEmployeeRepository employeeRepository;
+  private final PracticeTimesheetRepository timesheetRepository;
+  private final PracticeMisService misService;
 
   public PracticeFirmService(
       CrmWorkspaceRepository workspaceRepository,
@@ -90,7 +96,10 @@ public class PracticeFirmService {
       PracticeCommunicationService communicationService,
       PracticeInvoiceService invoiceService,
       PracticeExpenseService expenseService,
-      PracticeInvoiceRepository invoiceRepository) {
+      PracticeInvoiceRepository invoiceRepository,
+      PracticeEmployeeRepository employeeRepository,
+      PracticeTimesheetRepository timesheetRepository,
+      PracticeMisService misService) {
     this.workspaceRepository = workspaceRepository;
     this.accountRepository = accountRepository;
     this.leadRepository = leadRepository;
@@ -118,6 +127,9 @@ public class PracticeFirmService {
     this.invoiceService = invoiceService;
     this.expenseService = expenseService;
     this.invoiceRepository = invoiceRepository;
+    this.employeeRepository = employeeRepository;
+    this.timesheetRepository = timesheetRepository;
+    this.misService = misService;
   }
 
   @Transactional(readOnly = true)
@@ -138,6 +150,7 @@ public class PracticeFirmService {
     out.put("currency", ws.getCurrency());
     out.put("fiscalYearStartMonth", settings.getOrDefault("fiscalYearStartMonth", 4));
     out.put("country", settings.getOrDefault("country", "IN"));
+    out.put("defaultCostRatePerHour", settings.getOrDefault("defaultCostRatePerHour", 500));
     out.put("practiceEnabled", isPracticeTemplate(ws.getTemplateCode()));
     out.put("settings", settings);
     return out;
@@ -163,6 +176,10 @@ public class PracticeFirmService {
     }
     if (!settings.containsKey("practiceModule")) {
       settings.put("practiceModule", "CA_CS");
+      changed = true;
+    }
+    if (!settings.containsKey("defaultCostRatePerHour")) {
+      settings.put("defaultCostRatePerHour", 500);
       changed = true;
     }
     if (changed) {
@@ -221,21 +238,44 @@ public class PracticeFirmService {
     long filedConfirmed =
         assignmentRepository.countByTenantIdAndComplianceStatusAndDeletedAtIsNull(tenantId, "FILED");
 
+    long employeesActive = employeeRepository.countByTenantIdAndActiveTrueAndDeletedAtIsNull(tenantId);
+    LocalDate monthStart = today.withDayOfMonth(1);
+    java.math.BigDecimal hoursMtd =
+        timesheetRepository.sumHoursInPeriod(
+            tenantId, PracticeMisStatuses.COST_COUNTED, monthStart, today);
+    if (hoursMtd == null) {
+      hoursMtd = java.math.BigDecimal.ZERO;
+    }
+    long timesheetsPending =
+        timesheetRepository.countByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "SUBMITTED");
+    Map<String, Object> exceptions = misService.exceptions();
+    @SuppressWarnings("unchecked")
+    Map<String, Object> exceptionCounts =
+        exceptions.get("counts") instanceof Map<?, ?> m
+            ? (Map<String, Object>) m
+            : Map.of();
+
     Map<String, Object> business = new LinkedHashMap<>();
-    business.put("teamActive", teamActive);
+    business.put("teamActive", employeesActive > 0 ? employeesActive : teamActive);
+    business.put("crmTeamActive", teamActive);
+    business.put("employeesActive", employeesActive);
     business.put("serviceCategories", categories);
     business.put("catalogueServices", catalogueServices);
     business.put("activeSubscriptions", activeSubscriptions);
     business.put("openProposals", openProposals);
     business.put("openLeads", openLeads + qualifiedLeads);
     business.put("openEngagements", openDeals);
+    business.put("timesheetsPendingApproval", timesheetsPending);
     business.put("live", true);
+    business.put("phase", 6);
 
     Map<String, Object> client = new LinkedHashMap<>();
     client.put("total", clientsTotal);
     client.put("active", clientsActive);
     client.put("prospect", clientsProspect);
+    client.put("exceptionsTotal", exceptionCounts.getOrDefault("total", 0));
     client.put("live", true);
+    client.put("phase", 6);
 
     Map<String, Object> work = new LinkedHashMap<>();
     work.put("openTasks", openPracticeTasks > 0 ? openPracticeTasks : openTasks);
@@ -244,18 +284,27 @@ public class PracticeFirmService {
     work.put("openPracticeTasks", openPracticeTasks);
     work.put("openEngagements", openDeals);
     work.put("crmSlaOpenTasks", openTasks);
+    work.put("approvedHoursMtd", hoursMtd);
+    work.put("overduePracticeTasks", exceptionCounts.getOrDefault("overdueTasks", 0));
     work.put("live", true);
+    work.put("phase", 6);
 
     Map<String, Object> compliance = new LinkedHashMap<>();
     compliance.put("dueThisWeek", dueThisWeek);
     compliance.put("overdue", overdueAssignments);
     compliance.put("masterItems", complianceMasters);
     compliance.put("filed", filedConfirmed);
+    compliance.put("risks", exceptionCounts.getOrDefault("complianceRisks", 0));
+    compliance.put("missingDocs", exceptionCounts.getOrDefault("missingDocs", 0));
     compliance.put("live", true);
-    compliance.put("phase", 3);
+    compliance.put("phase", 6);
 
     Map<String, Object> financial = new LinkedHashMap<>(invoiceService.receivablesSummary());
     financial.put("expensesMtd", expenseService.expensesMtd());
+    financial.put("unpaidInvoices", exceptionCounts.getOrDefault("unpaidInvoices", 0));
+    financial.put("approvedHoursMtd", hoursMtd);
+    financial.put("live", true);
+    financial.put("phase", 6);
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("asOf", Instant.now().toString());
@@ -266,6 +315,7 @@ public class PracticeFirmService {
     out.put("work", work);
     out.put("compliance", compliance);
     out.put("financial", financial);
+    out.put("exceptions", exceptionCounts);
     return out;
   }
 
