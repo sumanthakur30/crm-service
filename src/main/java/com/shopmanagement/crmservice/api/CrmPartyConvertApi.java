@@ -18,7 +18,11 @@ public final class CrmPartyConvertApi {
       @Size(max = 64) String phone,
       @Size(max = 256) String email,
       @Size(max = 8) String stateCode,
-      @Size(max = 16) String pincode) {}
+      @Size(max = 16) String pincode,
+      /** Practice Client Master — optional on convert. */
+      @Size(max = 32) String entityType,
+      @Size(max = 32) String clientStatus,
+      @Size(max = 16) String pan) {}
 
   public record ContactInput(
       @Size(max = 256) String displayName,

@@ -56,7 +56,9 @@ public class AccountContactService {
       account = new CrmAccountEntity();
       account.setTenantId(tenantId);
     }
-    account.setName(req(body, "name"));
+    if (id == null || body.containsKey("name")) {
+      account.setName(req(body, "name"));
+    }
     try {
       if (body.containsKey("entityType")) {
         account.setEntityType(PracticeEntityTypes.normalizeEntityType(str(body.get("entityType"))));

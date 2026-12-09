@@ -126,9 +126,21 @@ public class CrmPartyConvertService {
       payload.put("email", blankTo(a.email(), lead.getEmail()));
       payload.put("stateCode", a.stateCode());
       payload.put("pincode", a.pincode());
+      if (a.entityType() != null && !a.entityType().isBlank()) {
+        payload.put("entityType", a.entityType());
+      }
+      if (a.clientStatus() != null && !a.clientStatus().isBlank()) {
+        payload.put("clientStatus", a.clientStatus());
+      } else {
+        payload.put("clientStatus", "ACTIVE");
+      }
+      if (a.pan() != null && !a.pan().isBlank()) {
+        payload.put("pan", a.pan());
+      }
     } else {
       payload.put("phone", lead.getPhone());
       payload.put("email", lead.getEmail());
+      payload.put("clientStatus", "ACTIVE");
     }
     Map<String, Object> created = accountContactService.upsertAccount(payload);
     return ((Number) created.get("id")).longValue();

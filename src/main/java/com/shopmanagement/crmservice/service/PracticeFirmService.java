@@ -11,27 +11,20 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.shopmanagement.crmservice.persistence.entity.CrmWorkspaceEntity;
-import com.shopmanagement.crmservice.persistence.entity.PracticeServiceCategoryEntity;
 import com.shopmanagement.crmservice.persistence.repo.CrmAccountRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmLeadRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmOpportunityRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmTaskRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmTeamMemberRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmWorkspaceRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeClientSubscriptionRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeProposalRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeServiceCategoryRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeServiceItemRepository;
 import com.shopmanagement.crmservice.support.TenantIds;
 
 @Service
 public class PracticeFirmService {
-
-  private static final List<String[]> DEFAULT_CATEGORIES =
-      List.of(
-          new String[] {"ITR", "Income tax returns", "Individual and entity ITR"},
-          new String[] {"GST", "GST compliance", "Returns, reconciliations"},
-          new String[] {"ROC", "ROC / MCA", "Company and LLP filings"},
-          new String[] {"AUDIT", "Audit & assurance", "Statutory and internal"},
-          new String[] {"PAYROLL", "Payroll", "Salary and TDS"},
-          new String[] {"ADVISORY", "Advisory", "One-time consulting"});
 
   private final CrmWorkspaceRepository workspaceRepository;
   private final CrmAccountRepository accountRepository;
@@ -40,7 +33,12 @@ public class PracticeFirmService {
   private final CrmTaskRepository taskRepository;
   private final CrmTeamMemberRepository teamMemberRepository;
   private final PracticeServiceCategoryRepository categoryRepository;
+  private final PracticeServiceItemRepository itemRepository;
+  private final PracticeClientSubscriptionRepository subscriptionRepository;
+  private final PracticeProposalRepository proposalRepository;
   private final AccountContactService accountContactService;
+  private final PracticeCatalogueService catalogueService;
+  private final PracticeSubscriptionService subscriptionService;
 
   public PracticeFirmService(
       CrmWorkspaceRepository workspaceRepository,
@@ -50,7 +48,12 @@ public class PracticeFirmService {
       CrmTaskRepository taskRepository,
       CrmTeamMemberRepository teamMemberRepository,
       PracticeServiceCategoryRepository categoryRepository,
-      AccountContactService accountContactService) {
+      PracticeServiceItemRepository itemRepository,
+      PracticeClientSubscriptionRepository subscriptionRepository,
+      PracticeProposalRepository proposalRepository,
+      AccountContactService accountContactService,
+      PracticeCatalogueService catalogueService,
+      PracticeSubscriptionService subscriptionService) {
     this.workspaceRepository = workspaceRepository;
     this.accountRepository = accountRepository;
     this.leadRepository = leadRepository;
@@ -58,7 +61,12 @@ public class PracticeFirmService {
     this.taskRepository = taskRepository;
     this.teamMemberRepository = teamMemberRepository;
     this.categoryRepository = categoryRepository;
+    this.itemRepository = itemRepository;
+    this.subscriptionRepository = subscriptionRepository;
+    this.proposalRepository = proposalRepository;
     this.accountContactService = accountContactService;
+    this.catalogueService = catalogueService;
+    this.subscriptionService = subscriptionService;
   }
 
   @Transactional(readOnly = true)
@@ -111,7 +119,7 @@ public class PracticeFirmService {
       ws.touch();
       workspaceRepository.save(ws);
     }
-    seedDefaultCategories(tenantId);
+    catalogueService.seedDefaultCategories(tenantId);
     return firmConfig();
   }
 
@@ -137,10 +145,19 @@ public class PracticeFirmService {
             tenantId, "OPEN", Instant.now());
     long teamActive = teamMemberRepository.countByTenantIdAndActiveTrueAndDeletedAtIsNull(tenantId);
     long categories = categoryRepository.countByTenantIdAndDeletedAtIsNull(tenantId);
+    long catalogueServices = itemRepository.countByTenantIdAndDeletedAtIsNull(tenantId);
+    long activeSubscriptions =
+        subscriptionRepository.countByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "ACTIVE");
+    long openProposals =
+        proposalRepository.countByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "DRAFT")
+            + proposalRepository.countByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "SENT");
 
     Map<String, Object> business = new LinkedHashMap<>();
     business.put("teamActive", teamActive);
     business.put("serviceCategories", categories);
+    business.put("catalogueServices", catalogueServices);
+    business.put("activeSubscriptions", activeSubscriptions);
+    business.put("openProposals", openProposals);
     business.put("openLeads", openLeads + qualifiedLeads);
     business.put("openEngagements", openDeals);
     business.put("live", true);
@@ -186,67 +203,41 @@ public class PracticeFirmService {
 
   @Transactional(readOnly = true)
   public Map<String, Object> client360(Long accountId) {
+    String tenantId = TenantIds.require();
     Map<String, Object> summary = accountContactService.accountSummary(accountId);
+    List<Map<String, Object>> subscriptions = subscriptionService.list(accountId, null);
+    long subCount =
+        subscriptionRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
     Map<String, Object> tabs = new LinkedHashMap<>();
     tabs.put("overview", Map.of("available", true));
     tabs.put("contacts", Map.of("available", true, "count", ((List<?>) summary.get("contacts")).size()));
+    tabs.put(
+        "services",
+        Map.of("available", true, "count", subCount, "phase", 2));
     tabs.put("work", Map.of("available", true, "phase", 3, "placeholder", true));
     tabs.put("compliance", Map.of("available", false, "phase", 3, "placeholder", true));
     tabs.put("finance", Map.of("available", false, "phase", 5, "placeholder", true));
     tabs.put("documents", Map.of("available", false, "phase", 4, "placeholder", true));
     Map<String, Object> out = new LinkedHashMap<>(summary);
     out.put("tabs", tabs);
+    out.put("subscriptions", subscriptions);
     out.put("hub", "CLIENT_360");
     return out;
   }
 
   @Transactional(readOnly = true)
   public List<Map<String, Object>> listCategories() {
-    return categoryRepository
-        .findByTenantIdAndDeletedAtIsNullOrderBySortOrderAscNameAsc(TenantIds.require())
-        .stream()
-        .map(PracticeFirmService::toCategory)
-        .toList();
+    return catalogueService.listCategories();
   }
 
   @Transactional
   public List<Map<String, Object>> seedDefaultCategories() {
-    seedDefaultCategories(TenantIds.require());
-    return listCategories();
-  }
-
-  public void seedDefaultCategories(String tenantId) {
-    int sort = 10;
-    for (String[] row : DEFAULT_CATEGORIES) {
-      if (categoryRepository.findByTenantIdAndCodeAndDeletedAtIsNull(tenantId, row[0]).isPresent()) {
-        continue;
-      }
-      PracticeServiceCategoryEntity cat = new PracticeServiceCategoryEntity();
-      cat.setTenantId(tenantId);
-      cat.setCode(row[0]);
-      cat.setName(row[1]);
-      cat.setDescription(row[2]);
-      cat.setActive(true);
-      cat.setSortOrder(sort);
-      categoryRepository.save(cat);
-      sort += 10;
-    }
+    return catalogueService.seedDefaultCategories();
   }
 
   static boolean isPracticeTemplate(String templateCode) {
     return templateCode != null
         && ("CA_CS_PRACTICE".equalsIgnoreCase(templateCode.trim())
             || "PROFESSIONAL".equalsIgnoreCase(templateCode.trim()));
-  }
-
-  private static Map<String, Object> toCategory(PracticeServiceCategoryEntity c) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", c.getId());
-    m.put("code", c.getCode());
-    m.put("name", c.getName());
-    m.put("description", c.getDescription());
-    m.put("active", c.isActive());
-    m.put("sortOrder", c.getSortOrder());
-    return m;
   }
 }
