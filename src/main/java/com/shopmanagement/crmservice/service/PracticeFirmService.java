@@ -152,8 +152,117 @@ public class PracticeFirmService {
     out.put("country", settings.getOrDefault("country", "IN"));
     out.put("defaultCostRatePerHour", settings.getOrDefault("defaultCostRatePerHour", 500));
     out.put("practiceEnabled", isPracticeTemplate(ws.getTemplateCode()));
+    // Letterhead / tax invoice fields (settingsJson — no schema migration).
+    out.put("legalName", settings.getOrDefault("legalName", ws.getName()));
+    out.put("firmGstin", firstSetting(settings, "firmGstin", "gstin"));
+    out.put("firmPan", firstSetting(settings, "firmPan", "pan"));
+    out.put("firmStateCode", firstSetting(settings, "firmStateCode", "stateCode"));
+    out.put("firmAddress", settings.get("firmAddress"));
+    out.put("addressLine1", settings.get("addressLine1"));
+    out.put("addressLine2", settings.get("addressLine2"));
+    out.put("city", settings.get("city"));
+    out.put("pincode", settings.get("pincode"));
+    out.put("firmPhone", firstSetting(settings, "firmPhone", "phone"));
+    out.put("firmEmail", firstSetting(settings, "firmEmail", "email"));
+    out.put("logoUrl", firstSetting(settings, "logoUrl", "logo"));
+    out.put("bankName", settings.get("bankName"));
+    out.put("bankAccountName", settings.get("bankAccountName"));
+    out.put("bankAccountNumber", firstSetting(settings, "bankAccountNumber", "bankAccount"));
+    out.put("bankIfsc", settings.get("bankIfsc"));
+    out.put("bankUpi", settings.get("bankUpi"));
+    out.put("invoiceFooter", firstSetting(settings, "invoiceFooter", "terms"));
+    out.put("signatureLabel", firstSetting(settings, "signatureLabel", "authorisedSignatory"));
     out.put("settings", settings);
     return out;
+  }
+
+  /**
+   * Patch firm letterhead into workspace name + settingsJson. Backward compatible — unknown keys
+   * are ignored; existing settings keys are preserved.
+   */
+  @Transactional
+  public Map<String, Object> updateFirmProfile(Map<String, Object> body) {
+    if (body == null || body.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "body required");
+    }
+    String tenantId = TenantIds.require();
+    CrmWorkspaceEntity ws =
+        workspaceRepository
+            .findByTenantIdAndDeletedAtIsNull(tenantId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not bootstrapped"));
+    Map<String, Object> settings =
+        ws.getSettingsJson() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(ws.getSettingsJson());
+    String name = str(body.get("name"));
+    if (name == null) {
+      name = str(body.get("legalName"));
+    }
+    if (name != null && !name.isBlank()) {
+      ws.setName(name.trim());
+      settings.put("legalName", name.trim());
+    }
+    putSetting(settings, body, "legalName");
+    putSetting(settings, body, "firmGstin", "gstin");
+    putSetting(settings, body, "gstin");
+    putSetting(settings, body, "firmPan", "pan");
+    putSetting(settings, body, "pan");
+    putSetting(settings, body, "firmStateCode", "stateCode");
+    putSetting(settings, body, "stateCode");
+    putSetting(settings, body, "firmAddress");
+    putSetting(settings, body, "addressLine1");
+    putSetting(settings, body, "addressLine2");
+    putSetting(settings, body, "city");
+    putSetting(settings, body, "pincode");
+    putSetting(settings, body, "firmPhone", "phone");
+    putSetting(settings, body, "phone");
+    putSetting(settings, body, "firmEmail", "email");
+    putSetting(settings, body, "email");
+    putSetting(settings, body, "logoUrl", "logo");
+    putSetting(settings, body, "bankName");
+    putSetting(settings, body, "bankAccountName");
+    putSetting(settings, body, "bankAccountNumber", "bankAccount");
+    putSetting(settings, body, "bankIfsc");
+    putSetting(settings, body, "bankUpi");
+    putSetting(settings, body, "invoiceFooter", "terms");
+    putSetting(settings, body, "signatureLabel", "authorisedSignatory");
+    if (body.get("fiscalYearStartMonth") != null) {
+      settings.put("fiscalYearStartMonth", body.get("fiscalYearStartMonth"));
+    }
+    if (body.get("defaultCostRatePerHour") != null) {
+      settings.put("defaultCostRatePerHour", body.get("defaultCostRatePerHour"));
+    }
+    ws.setSettingsJson(settings);
+    ws.touch();
+    workspaceRepository.save(ws);
+    return firmConfig();
+  }
+
+  private static Object firstSetting(Map<String, Object> settings, String... keys) {
+    for (String key : keys) {
+      Object v = settings.get(key);
+      if (v != null && !String.valueOf(v).isBlank()) {
+        return v;
+      }
+    }
+    return null;
+  }
+
+  private static void putSetting(Map<String, Object> settings, Map<String, Object> body, String... keys) {
+    for (String key : keys) {
+      if (!body.containsKey(key)) {
+        continue;
+      }
+      Object v = body.get(key);
+      if (v == null || String.valueOf(v).isBlank()) {
+        settings.remove(key);
+      } else {
+        settings.put(key, String.valueOf(v).trim());
+      }
+      return;
+    }
+  }
+
+  private static String str(Object o) {
+    return o == null ? null : String.valueOf(o).trim();
   }
 
   @Transactional

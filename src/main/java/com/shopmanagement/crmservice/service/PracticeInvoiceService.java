@@ -482,20 +482,81 @@ public class PracticeInvoiceService {
 
   @Transactional(readOnly = true)
   public byte[] pdf(Long id) {
-    PracticeInvoiceEntity inv = requireInvoice(id);
-    List<PracticeInvoiceLineEntity> lines =
-        lineRepository.findByTenantIdAndInvoiceIdAndDeletedAtIsNullOrderByLineNoAsc(
-            TenantIds.require(), id);
-    return pdfService.renderPdf(inv, lines);
+    return pdfService.renderPdf(buildPrintModel(id));
   }
 
   @Transactional(readOnly = true)
   public String printHtml(Long id) {
+    return pdfService.renderPrintHtml(buildPrintModel(id));
+  }
+
+  private PracticeInvoicePdfService.PrintModel buildPrintModel(Long id) {
     PracticeInvoiceEntity inv = requireInvoice(id);
     List<PracticeInvoiceLineEntity> lines =
         lineRepository.findByTenantIdAndInvoiceIdAndDeletedAtIsNullOrderByLineNoAsc(
             TenantIds.require(), id);
-    return pdfService.renderPrintHtml(inv, lines);
+    Map<String, Object> firm = firmLetterhead();
+    Map<String, Object> billTo = billToMap(inv.getAccountId());
+    List<Map<String, Object>> payments = listPayments(id);
+    return PracticeInvoicePdfService.PrintModel.from(inv, lines, firm, billTo, payments);
+  }
+
+  private Map<String, Object> firmLetterhead() {
+    Map<String, Object> out = new LinkedHashMap<>();
+    workspaceRepository
+        .findByTenantIdAndDeletedAtIsNull(TenantIds.require())
+        .ifPresent(
+            ws -> {
+              out.put("name", ws.getName());
+              Map<String, Object> settings =
+                  ws.getSettingsJson() == null
+                      ? Map.of()
+                      : new LinkedHashMap<>(ws.getSettingsJson());
+              out.putAll(settings);
+              if (!out.containsKey("legalName") && settings.get("legalName") == null) {
+                out.put("legalName", ws.getName());
+              }
+            });
+    return out;
+  }
+
+  private Map<String, Object> billToMap(Long accountId) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    if (accountId == null) {
+      return out;
+    }
+    accountRepository
+        .findByTenantIdAndIdAndDeletedAtIsNull(TenantIds.require(), accountId)
+        .ifPresent(
+            a -> {
+              out.put("name", a.getName());
+              out.put("tradeName", a.getTradeName());
+              out.put("displayName", firstNonBlank(a.getTradeName(), a.getName()));
+              out.put("pan", a.getPan());
+              out.put("gstin", a.getGstin());
+              out.put("phone", a.getPhone());
+              out.put("email", a.getEmail());
+              out.put("stateCode", a.getStateCode());
+              out.put("pincode", a.getPincode());
+              if (a.getAttributes() != null) {
+                out.put("attributes", a.getAttributes());
+                Object addr = a.getAttributes().get("billingAddress");
+                if (addr == null) {
+                  addr = a.getAttributes().get("address");
+                }
+                if (addr != null) {
+                  out.put("billingAddress", String.valueOf(addr));
+                }
+                for (String key :
+                    List.of("addressLine1", "addressLine2", "city", "state", "address")) {
+                  Object v = a.getAttributes().get(key);
+                  if (v != null && !String.valueOf(v).isBlank()) {
+                    out.put(key, String.valueOf(v).trim());
+                  }
+                }
+              }
+            });
+    return out;
   }
 
   private void recomputeFromLines(
@@ -616,6 +677,38 @@ public class PracticeInvoiceService {
         PracticeTaxMath.isInterState(inv.getFirmStateCode(), inv.getClientStateCode())
             ? "INTER"
             : "INTRA");
+    // Snapshot display party fields so historical prints stay meaningful if the client is renamed.
+    Map<String, Object> attrs =
+        inv.getAttributes() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(inv.getAttributes());
+    attrs.put(
+        "clientName",
+        firstNonBlank(str(body.get("clientName")), account.getTradeName(), account.getName()));
+    if (account.getPan() != null && !account.getPan().isBlank()) {
+      attrs.put("clientPan", account.getPan());
+    }
+    if (account.getPhone() != null && !account.getPhone().isBlank()) {
+      attrs.put("clientPhone", account.getPhone());
+    }
+    if (account.getEmail() != null && !account.getEmail().isBlank()) {
+      attrs.put("clientEmail", account.getEmail());
+    }
+    String firmName =
+        firstNonBlank(
+            str(body.get("firmName")),
+            str(settings.get("legalName")),
+            str(settings.get("firmName")),
+            workspaceRepository
+                .findByTenantIdAndDeletedAtIsNull(TenantIds.require())
+                .map(CrmWorkspaceEntity::getName)
+                .orElse(null));
+    if (firmName != null) {
+      attrs.put("firmName", firmName);
+    }
+    String firmPan = firstNonBlank(str(settings.get("firmPan")), str(settings.get("pan")));
+    if (firmPan != null) {
+      attrs.put("firmPan", firmPan);
+    }
+    inv.setAttributes(attrs);
   }
 
   private synchronized String allocateNumber(String tenantId, String fy) {
