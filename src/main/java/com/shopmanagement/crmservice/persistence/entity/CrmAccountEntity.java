@@ -52,6 +52,10 @@ public class CrmAccountEntity extends TenantAuditableEntity {
   @Column(name = "partner_owner_user_id", length = 64)
   private String partnerOwnerUserId;
 
+  /** Optional firm branch (Phase 7 multi-branch). */
+  @Column(name = "branch_id")
+  private Long branchId;
+
   @Column(length = 32)
   private String gstin;
 

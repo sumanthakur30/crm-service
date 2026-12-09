@@ -11,6 +11,16 @@ public interface CrmAccountRepository extends JpaRepository<CrmAccountEntity, Lo
 
   List<CrmAccountEntity> findByTenantIdAndDeletedAtIsNullOrderByNameAsc(String tenantId);
 
+  List<CrmAccountEntity> findByTenantIdAndBranchIdAndDeletedAtIsNullOrderByNameAsc(
+      String tenantId, Long branchId);
+
+  List<CrmAccountEntity> findByTenantIdAndPartnerOwnerUserIdAndDeletedAtIsNullOrderByNameAsc(
+      String tenantId, String partnerOwnerUserId);
+
+  List<CrmAccountEntity>
+      findByTenantIdAndBranchIdAndPartnerOwnerUserIdAndDeletedAtIsNullOrderByNameAsc(
+          String tenantId, Long branchId, String partnerOwnerUserId);
+
   Optional<CrmAccountEntity> findByTenantIdAndIdAndDeletedAtIsNull(String tenantId, Long id);
 
   long countByTenantIdAndDeletedAtIsNull(String tenantId);
