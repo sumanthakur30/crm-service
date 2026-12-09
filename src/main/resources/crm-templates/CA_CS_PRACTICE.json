@@ -1,0 +1,26 @@
+{
+  "code": "CA_CS_PRACTICE",
+  "name": "CA / CS practice firm",
+  "leadPipeline": {
+    "code": "PRACTICE_LEAD",
+    "name": "Practice lead",
+    "stages": [
+      { "code": "NEW", "name": "New enquiry", "sortOrder": 10, "probability": 15 },
+      { "code": "QUALIFIED", "name": "Qualified", "sortOrder": 20, "probability": 40 },
+      { "code": "PROPOSAL", "name": "Proposal / engagement", "sortOrder": 30, "probability": 70 },
+      { "code": "WON", "name": "Won / onboarded", "sortOrder": 40, "probability": 100, "won": true },
+      { "code": "LOST", "name": "Lost", "sortOrder": 50, "probability": 0, "lost": true }
+    ]
+  },
+  "opportunityPipeline": {
+    "code": "PRACTICE_ENGAGEMENT",
+    "name": "Engagement",
+    "stages": [
+      { "code": "SCOPING", "name": "Scoping", "sortOrder": 10, "probability": 25 },
+      { "code": "PROPOSAL", "name": "Proposal", "sortOrder": 20, "probability": 55 },
+      { "code": "NEGOTIATION", "name": "Negotiation", "sortOrder": 30, "probability": 75 },
+      { "code": "SIGNED", "name": "Engagement signed", "sortOrder": 40, "probability": 100, "won": true },
+      { "code": "LOST", "name": "Lost", "sortOrder": 50, "probability": 0, "lost": true }
+    ]
+  }
+}

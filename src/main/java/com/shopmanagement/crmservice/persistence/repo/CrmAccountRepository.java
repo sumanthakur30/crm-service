@@ -12,4 +12,8 @@ public interface CrmAccountRepository extends JpaRepository<CrmAccountEntity, Lo
   List<CrmAccountEntity> findByTenantIdAndDeletedAtIsNullOrderByNameAsc(String tenantId);
 
   Optional<CrmAccountEntity> findByTenantIdAndIdAndDeletedAtIsNull(String tenantId, Long id);
+
+  long countByTenantIdAndDeletedAtIsNull(String tenantId);
+
+  long countByTenantIdAndClientStatusAndDeletedAtIsNull(String tenantId, String clientStatus);
 }

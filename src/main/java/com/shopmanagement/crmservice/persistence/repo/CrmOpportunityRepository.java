@@ -18,6 +18,10 @@ public interface CrmOpportunityRepository extends JpaRepository<CrmOpportunityEn
 
   List<CrmOpportunityEntity> findByTenantIdAndAccountIdAndDeletedAtIsNull(String tenantId, Long accountId);
 
+  long countByTenantIdAndDeletedAtIsNull(String tenantId);
+
+  long countByTenantIdAndStatusAndDeletedAtIsNull(String tenantId, String status);
+
   List<CrmOpportunityEntity> findByTenantIdAndStatusAndUpdatedAtBeforeAndDeletedAtIsNull(
       String tenantId, String status, Instant before);
 

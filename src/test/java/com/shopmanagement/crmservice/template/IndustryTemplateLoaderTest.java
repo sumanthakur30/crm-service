@@ -14,7 +14,24 @@ class IndustryTemplateLoaderTest {
   void listsInsuranceTemplateWithoutReplacingRetail() {
     List<String> codes = loader.listCodes();
     assertThat(codes)
-        .contains("GENERIC", "RETAIL", "EDUCATION", "MEDICAL_DISTRIBUTOR", "INSURANCE");
+        .contains(
+            "GENERIC",
+            "RETAIL",
+            "EDUCATION",
+            "MEDICAL_DISTRIBUTOR",
+            "INSURANCE",
+            "CA_CS_PRACTICE");
+  }
+
+  @Test
+  void caCsPracticeLeadStagesLoad() {
+    IndustryTemplate template = loader.get("CA_CS_PRACTICE");
+    assertThat(template.code()).isEqualTo("CA_CS_PRACTICE");
+    assertThat(template.name()).containsIgnoringCase("CA");
+    assertThat(template.leadPipeline().stages())
+        .extracting(IndustryTemplate.StageSpec::code)
+        .containsExactly("NEW", "QUALIFIED", "PROPOSAL", "WON", "LOST");
+    assertThat(template.opportunityPipeline().code()).isEqualTo("PRACTICE_ENGAGEMENT");
   }
 
   @Test

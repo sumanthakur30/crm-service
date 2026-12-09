@@ -28,6 +28,30 @@ public class CrmAccountEntity extends TenantAuditableEntity {
   @Column(nullable = false, length = 256)
   private String name;
 
+  @Column(name = "entity_type", nullable = false, length = 32)
+  private String entityType = "OTHER";
+
+  @Column(name = "client_status", nullable = false, length = 32)
+  private String clientStatus = "PROSPECT";
+
+  @Column(length = 16)
+  private String pan;
+
+  @Column(length = 16)
+  private String tan;
+
+  @Column(length = 32)
+  private String cin;
+
+  @Column(length = 32)
+  private String llpin;
+
+  @Column(name = "trade_name", length = 256)
+  private String tradeName;
+
+  @Column(name = "partner_owner_user_id", length = 64)
+  private String partnerOwnerUserId;
+
   @Column(length = 32)
   private String gstin;
 

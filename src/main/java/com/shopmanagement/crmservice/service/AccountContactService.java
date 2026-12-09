@@ -17,6 +17,7 @@ import com.shopmanagement.crmservice.persistence.repo.CrmAccountRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmContactRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmLeadRepository;
 import com.shopmanagement.crmservice.persistence.repo.CrmOpportunityRepository;
+import com.shopmanagement.crmservice.practice.PracticeEntityTypes;
 import com.shopmanagement.crmservice.support.TenantIds;
 
 @Service
@@ -56,11 +57,53 @@ public class AccountContactService {
       account.setTenantId(tenantId);
     }
     account.setName(req(body, "name"));
-    account.setGstin(str(body.get("gstin")));
-    account.setPhone(str(body.get("phone")));
-    account.setEmail(str(body.get("email")));
-    account.setStateCode(str(body.get("stateCode")));
-    account.setPincode(str(body.get("pincode")));
+    try {
+      if (body.containsKey("entityType")) {
+        account.setEntityType(PracticeEntityTypes.normalizeEntityType(str(body.get("entityType"))));
+      } else if (account.getEntityType() == null || account.getEntityType().isBlank()) {
+        account.setEntityType("OTHER");
+      }
+      if (body.containsKey("clientStatus")) {
+        account.setClientStatus(PracticeEntityTypes.normalizeClientStatus(str(body.get("clientStatus"))));
+      } else if (account.getClientStatus() == null || account.getClientStatus().isBlank()) {
+        account.setClientStatus("PROSPECT");
+      }
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+    if (body.containsKey("pan")) {
+      account.setPan(str(body.get("pan")));
+    }
+    if (body.containsKey("tan")) {
+      account.setTan(str(body.get("tan")));
+    }
+    if (body.containsKey("cin")) {
+      account.setCin(str(body.get("cin")));
+    }
+    if (body.containsKey("llpin")) {
+      account.setLlpin(str(body.get("llpin")));
+    }
+    if (body.containsKey("tradeName")) {
+      account.setTradeName(str(body.get("tradeName")));
+    }
+    if (body.containsKey("partnerOwnerUserId")) {
+      account.setPartnerOwnerUserId(str(body.get("partnerOwnerUserId")));
+    }
+    if (body.containsKey("gstin")) {
+      account.setGstin(str(body.get("gstin")));
+    }
+    if (body.containsKey("phone")) {
+      account.setPhone(str(body.get("phone")));
+    }
+    if (body.containsKey("email")) {
+      account.setEmail(str(body.get("email")));
+    }
+    if (body.containsKey("stateCode")) {
+      account.setStateCode(str(body.get("stateCode")));
+    }
+    if (body.containsKey("pincode")) {
+      account.setPincode(str(body.get("pincode")));
+    }
     if (body.get("attributes") instanceof Map<?, ?> attrs) {
       account.setAttributes(castMap(attrs));
     } else if (account.getAttributes() == null) {
@@ -180,6 +223,14 @@ public class AccountContactService {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", a.getId());
     m.put("name", a.getName());
+    m.put("entityType", a.getEntityType());
+    m.put("clientStatus", a.getClientStatus());
+    m.put("pan", a.getPan());
+    m.put("tan", a.getTan());
+    m.put("cin", a.getCin());
+    m.put("llpin", a.getLlpin());
+    m.put("tradeName", a.getTradeName());
+    m.put("partnerOwnerUserId", a.getPartnerOwnerUserId());
     m.put("gstin", a.getGstin());
     m.put("phone", a.getPhone());
     m.put("email", a.getEmail());

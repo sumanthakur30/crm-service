@@ -30,18 +30,21 @@ public class WorkspaceBootstrapService {
   private final CrmStageRepository stageRepository;
   private final IndustryTemplateLoader templateLoader;
   private final SequenceService sequenceService;
+  private final PracticeFirmService practiceFirmService;
 
   public WorkspaceBootstrapService(
       CrmWorkspaceRepository workspaceRepository,
       CrmPipelineRepository pipelineRepository,
       CrmStageRepository stageRepository,
       IndustryTemplateLoader templateLoader,
-      SequenceService sequenceService) {
+      SequenceService sequenceService,
+      PracticeFirmService practiceFirmService) {
     this.workspaceRepository = workspaceRepository;
     this.pipelineRepository = pipelineRepository;
     this.stageRepository = stageRepository;
     this.templateLoader = templateLoader;
     this.sequenceService = sequenceService;
+    this.practiceFirmService = practiceFirmService;
   }
 
   @Transactional
@@ -75,6 +78,11 @@ public class WorkspaceBootstrapService {
     // IV-6: seed renewal reminder sequence for INSURANCE bootstraps only — never rewrite RETAIL/etc.
     if ("INSURANCE".equalsIgnoreCase(template.code())) {
       sequenceService.ensureRenewalReminderSequence();
+    }
+
+    // Phase 1 CA/CS: India FY defaults + seedable service categories (additive).
+    if (PracticeFirmService.isPracticeTemplate(template.code())) {
+      practiceFirmService.ensurePracticeFirmDefaults();
     }
 
     return toResponse(workspace, leadPipeline.getId());
@@ -182,6 +190,13 @@ public class WorkspaceBootstrapService {
             : template.name();
     ws.setName(name);
     ws.setTemplateCode(template.code());
+    if (PracticeFirmService.isPracticeTemplate(template.code())) {
+      java.util.Map<String, Object> settings = new java.util.LinkedHashMap<>();
+      settings.put("fiscalYearStartMonth", 4);
+      settings.put("country", "IN");
+      settings.put("practiceModule", "CA_CS");
+      ws.setSettingsJson(settings);
+    }
     return workspaceRepository.save(ws);
   }
 
