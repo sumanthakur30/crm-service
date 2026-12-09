@@ -80,6 +80,13 @@ public class AccountContactController {
     return accountContactService.accountSummary(id);
   }
 
+  /** Alias for Client 360 shell (same aggregate as /practice/clients/{id}/360 without tab metadata). */
+  @GetMapping("/accounts/{id}/360")
+  public Map<String, Object> account360(@PathVariable Long id) {
+    entitlementGuard.requireCrmAccess();
+    return accountContactService.accountSummary(id);
+  }
+
   @GetMapping("/accounts/{id}/timeline")
   public java.util.List<com.shopmanagement.crmservice.api.CrmLeadApi.TimelineItem> accountTimeline(
       @PathVariable Long id) {

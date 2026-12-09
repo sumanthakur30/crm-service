@@ -27,6 +27,10 @@ public interface CrmLeadRepository extends JpaRepository<CrmLeadEntity, Long> {
   long countByTenantIdAndOwnerUserIdAndStatusAndDeletedAtIsNull(
       String tenantId, String ownerUserId, String status);
 
+  long countByTenantIdAndDeletedAtIsNull(String tenantId);
+
+  long countByTenantIdAndStatusAndDeletedAtIsNull(String tenantId, String status);
+
   List<CrmLeadEntity> findByTenantIdAndStatusAndUpdatedAtBeforeAndDeletedAtIsNull(
       String tenantId, String status, Instant before);
 

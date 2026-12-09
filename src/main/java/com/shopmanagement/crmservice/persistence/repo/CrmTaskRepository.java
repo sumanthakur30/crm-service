@@ -32,6 +32,8 @@ public interface CrmTaskRepository extends JpaRepository<CrmTaskEntity, Long> {
   long countByTenantIdAndStatusAndDueAtBeforeAndDeletedAtIsNull(
       String tenantId, String status, Instant before);
 
+  long countByTenantIdAndStatusAndDeletedAtIsNull(String tenantId, String status);
+
   @Query(
       """
       SELECT COUNT(t) FROM CrmTaskEntity t
