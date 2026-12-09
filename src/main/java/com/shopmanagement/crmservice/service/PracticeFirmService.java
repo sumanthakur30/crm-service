@@ -24,6 +24,7 @@ import com.shopmanagement.crmservice.persistence.repo.PracticeCommunicationLogRe
 import com.shopmanagement.crmservice.persistence.repo.PracticeComplianceItemRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeDocumentRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeDocumentRequestRepository;
+import com.shopmanagement.crmservice.persistence.repo.PracticeInvoiceRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeNotificationRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeProposalRepository;
 import com.shopmanagement.crmservice.persistence.repo.PracticeServiceCategoryRepository;
@@ -58,6 +59,9 @@ public class PracticeFirmService {
   private final PracticeDocumentService documentService;
   private final PracticeDocumentRequestService documentRequestService;
   private final PracticeCommunicationService communicationService;
+  private final PracticeInvoiceService invoiceService;
+  private final PracticeExpenseService expenseService;
+  private final PracticeInvoiceRepository invoiceRepository;
 
   public PracticeFirmService(
       CrmWorkspaceRepository workspaceRepository,
@@ -83,7 +87,10 @@ public class PracticeFirmService {
       PracticeAssignmentService assignmentService,
       PracticeDocumentService documentService,
       PracticeDocumentRequestService documentRequestService,
-      PracticeCommunicationService communicationService) {
+      PracticeCommunicationService communicationService,
+      PracticeInvoiceService invoiceService,
+      PracticeExpenseService expenseService,
+      PracticeInvoiceRepository invoiceRepository) {
     this.workspaceRepository = workspaceRepository;
     this.accountRepository = accountRepository;
     this.leadRepository = leadRepository;
@@ -108,6 +115,9 @@ public class PracticeFirmService {
     this.documentService = documentService;
     this.documentRequestService = documentRequestService;
     this.communicationService = communicationService;
+    this.invoiceService = invoiceService;
+    this.expenseService = expenseService;
+    this.invoiceRepository = invoiceRepository;
   }
 
   @Transactional(readOnly = true)
@@ -244,12 +254,8 @@ public class PracticeFirmService {
     compliance.put("live", true);
     compliance.put("phase", 3);
 
-    Map<String, Object> financial = new LinkedHashMap<>();
-    financial.put("invoicesDue", null);
-    financial.put("collectionsMtd", null);
-    financial.put("live", false);
-    financial.put("phase", 5);
-    financial.put("placeholder", "Practice GST invoices in Phase 5");
+    Map<String, Object> financial = new LinkedHashMap<>(invoiceService.receivablesSummary());
+    financial.put("expensesMtd", expenseService.expensesMtd());
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("asOf", Instant.now().toString());
@@ -272,6 +278,7 @@ public class PracticeFirmService {
     List<Map<String, Object>> documents = documentService.listDocuments(accountId, null, null);
     List<Map<String, Object>> documentRequests = documentRequestService.list(accountId, null);
     List<Map<String, Object>> communications = communicationService.list(accountId);
+    List<Map<String, Object>> invoices = invoiceService.list(accountId, null);
     long subCount =
         subscriptionRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
     long assignmentCount =
@@ -286,6 +293,8 @@ public class PracticeFirmService {
         communicationLogRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
     long unreadNotifications =
         notificationRepository.countByTenantIdAndStatusAndDeletedAtIsNull(tenantId, "UNREAD");
+    long invoiceCount =
+        invoiceRepository.countByTenantIdAndAccountIdAndDeletedAtIsNull(tenantId, accountId);
     Map<String, Object> tabs = new LinkedHashMap<>();
     tabs.put("overview", Map.of("available", true));
     tabs.put("contacts", Map.of("available", true, "count", ((List<?>) summary.get("contacts")).size()));
@@ -306,7 +315,7 @@ public class PracticeFirmService {
     tabs.put(
         "compliance",
         Map.of("available", true, "phase", 3, "assignmentCount", assignmentCount));
-    tabs.put("finance", Map.of("available", false, "phase", 5, "placeholder", true));
+    tabs.put("finance", Map.of("available", true, "phase", 5, "invoiceCount", invoiceCount));
     tabs.put(
         "documents",
         Map.of(
@@ -328,6 +337,7 @@ public class PracticeFirmService {
     out.put("documents", documents);
     out.put("documentRequests", documentRequests);
     out.put("communications", communications);
+    out.put("invoices", invoices);
     out.put("notificationsUnread", unreadNotifications);
     out.put("hub", "CLIENT_360");
     return out;
