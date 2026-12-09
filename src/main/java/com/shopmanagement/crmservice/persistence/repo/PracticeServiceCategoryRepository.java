@@ -16,5 +16,8 @@ public interface PracticeServiceCategoryRepository
   Optional<PracticeServiceCategoryEntity> findByTenantIdAndCodeAndDeletedAtIsNull(
       String tenantId, String code);
 
+  Optional<PracticeServiceCategoryEntity> findByTenantIdAndIdAndDeletedAtIsNull(
+      String tenantId, Long id);
+
   long countByTenantIdAndDeletedAtIsNull(String tenantId);
 }

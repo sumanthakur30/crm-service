@@ -28,6 +28,10 @@ public class PracticeServiceCategoryEntity extends TenantAuditableEntity {
   @Column(length = 512)
   private String description;
 
+  /** A–F catalogue group letter (Phase 2). */
+  @Column(length = 1)
+  private String letter;
+
   @Column(nullable = false)
   private boolean active = true;
 
