@@ -305,10 +305,21 @@ public class AccountContactService {
     return v == null || String.valueOf(v).isBlank() ? null : String.valueOf(v).trim();
   }
 
+  /**
+   * Nullable Long parse. JSON often sends explicit null for optional FKs (e.g. {@code branchId});
+   * throwing "id required" on null broke Add Client when Branch was left as —.
+   */
   private static Long asLong(Object v) {
-    if (v == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id required");
+    if (v == null || String.valueOf(v).isBlank()) {
+      return null;
     }
-    return ((Number) v).longValue();
+    if (v instanceof Number n) {
+      return n.longValue();
+    }
+    try {
+      return Long.parseLong(String.valueOf(v).trim());
+    } catch (NumberFormatException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid id: " + v);
+    }
   }
 }
