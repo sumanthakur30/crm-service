@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -48,6 +50,10 @@ public class CrmLeadService {
   private final CrmRecordScopeService recordScopeService;
   private final ScoreBandService scoreBandService;
   private final FollowUpTaskService followUpTaskService;
+  private final LeadIdentityService leadIdentityService;
+  private final ObjectProvider<AssignmentService> assignmentService;
+  private final LeadCaptureService leadCaptureService;
+  private final ConsultancyPackService consultancyPackService;
 
   public CrmLeadService(
       CrmLeadRepository leadRepository,
@@ -61,7 +67,11 @@ public class CrmLeadService {
       StageAutomationService stageAutomationService,
       CrmRecordScopeService recordScopeService,
       ScoreBandService scoreBandService,
-      FollowUpTaskService followUpTaskService) {
+      FollowUpTaskService followUpTaskService,
+      LeadIdentityService leadIdentityService,
+      ObjectProvider<AssignmentService> assignmentService,
+      LeadCaptureService leadCaptureService,
+      ConsultancyPackService consultancyPackService) {
     this.leadRepository = leadRepository;
     this.pipelineRepository = pipelineRepository;
     this.stageRepository = stageRepository;
@@ -74,21 +84,69 @@ public class CrmLeadService {
     this.recordScopeService = recordScopeService;
     this.scoreBandService = scoreBandService;
     this.followUpTaskService = followUpTaskService;
+    this.leadIdentityService = leadIdentityService;
+    this.assignmentService = assignmentService;
+    this.leadCaptureService = leadCaptureService;
+    this.consultancyPackService = consultancyPackService;
   }
 
   @Transactional
   public LeadResponse create(LeadUpsert body) {
+    return create(body, true);
+  }
+
+  /**
+   * @param roundRobinIfUnowned when the body has no owner, assign the next team member, or leave
+   *     the lead unassigned if the team is empty. Never defaults the owner to the caller, so a
+   *     webhook user does not become the counsellor.
+   */
+  @Transactional
+  public LeadResponse create(LeadUpsert body, boolean roundRobinIfUnowned) {
     String tenantId = TenantIds.require();
+    Optional<CrmLeadEntity> existing =
+        leadIdentityService.findOpenMatch(tenantId, body.phone(), body.email());
+    boolean anotherEnquiry = existing.isPresent() && consultancyPackService.newEnquiryOnRepeat(tenantId);
+    Long sameStudent = anotherEnquiry ? existing.get().getContactId() : null;
+    String previousOwner =
+        anotherEnquiry && consultancyPackService.keepPreviousOwner(tenantId) ? existing.get().getOwnerUserId() : null;
+    if (existing.isPresent() && !anotherEnquiry) {
+      CrmLeadEntity match = existing.get();
+      timelineService.recordEvent(
+          "LEAD",
+          match.getId(),
+          "DUPLICATE_ENQUIRY",
+          "Another enquiry matched this lead (" + LeadIdentityService.sourceLabel(body.sourceCode()) + ")",
+          Map.of(
+              "sourceCode", body.sourceCode() == null ? "" : body.sourceCode(),
+              "phone", body.phone() == null ? "" : body.phone(),
+              "email", body.email() == null ? "" : body.email()));
+      leadCaptureService.recordRepeat(match, body);
+      return toResponse(match);
+    }
     CrmPipelineEntity pipeline = resolvePipeline(tenantId, body.pipelineId());
     CrmStageEntity stage = resolveStage(tenantId, pipeline.getId(), body.stageId());
 
     CrmLeadEntity lead = new CrmLeadEntity();
     lead.setTenantId(tenantId);
     apply(lead, body, pipeline.getId(), stage.getId(), true);
-    if (lead.getOwnerUserId() == null) {
-      lead.setOwnerUserId(TenantIds.currentUserOrNull());
+    if (anotherEnquiry) {
+      if (lead.getContactId() == null) {
+        lead.setContactId(sameStudent);
+      }
+      if ((lead.getOwnerUserId() == null || lead.getOwnerUserId().isBlank()) && previousOwner != null) {
+        lead.setOwnerUserId(previousOwner);
+      }
+    } else if (lead.getOwnerUserId() == null || lead.getOwnerUserId().isBlank()) {
+      String ruled =
+          consultancyPackService
+              .ruleOwner(tenantId, body.sourceCode(), attribute(body, "course"), attribute(body, "city"))
+              .orElse(null);
+      if (ruled != null) {
+        lead.setOwnerUserId(ruled);
+      }
     }
     lead = leadRepository.save(lead);
+    consultancyPackService.stampEnquiry(lead);
     followUpTaskService.syncLead(lead);
     timelineService.recordEvent(
         "LEAD",
@@ -96,6 +154,14 @@ public class CrmLeadService {
         "LEAD_CREATED",
         "Lead created: " + lead.getTitle(),
         Map.of("stageId", lead.getStageId(), "status", lead.getStatus()));
+    leadCaptureService.recordNew(lead, body);
+    consultancyPackService.stampStudent(tenantId, lead.getContactId());
+    if (roundRobinIfUnowned && (lead.getOwnerUserId() == null || lead.getOwnerUserId().isBlank())) {
+      LeadResponse assigned = assignmentService.getObject().tryRoundRobin(lead.getId());
+      if (assigned != null) {
+        return assigned;
+      }
+    }
     return toResponse(lead);
   }
 
@@ -176,7 +242,16 @@ public class CrmLeadService {
 
   @Transactional(readOnly = true)
   public Page<LeadResponse> search(
-      String status, Long stageId, Long pipelineId, String ownerUserId, String q, Pageable pageable) {
+      String status,
+      Long stageId,
+      Long pipelineId,
+      String ownerUserId,
+      String sourceCode,
+      String unassignedOnly,
+      String followUp,
+      String course,
+      String q,
+      Pageable pageable) {
     String tenantId = TenantIds.require();
     String normalizedStatus = status == null || status.isBlank() ? null : normalizeStatus(status);
     var filter = recordScopeService.listFilter(ownerUserId);
@@ -190,6 +265,14 @@ public class CrmLeadService {
       scopeMode = "ORG";
       scopeUserId = null;
     }
+    String follow = blankToNull(followUp);
+    if (follow != null) {
+      follow = follow.toUpperCase(Locale.ROOT);
+      if (!follow.equals("NONE") && !follow.equals("DUE_TODAY") && !follow.equals("OVERDUE")) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "followUp must be DUE_TODAY, OVERDUE, or NONE");
+      }
+    }
     Map<String, Object> bands = scoreBandService.getOrEnsure();
     int hotMin = ((Number) bands.get("hotMin")).intValue();
     int warmMin = ((Number) bands.get("warmMin")).intValue();
@@ -200,6 +283,11 @@ public class CrmLeadService {
             stageId,
             pipelineId,
             filter.ownerUserId(),
+            blankToNull(sourceCode),
+            unassignedOnly,
+            follow,
+            java.time.LocalDate.now(MyDayService.ZONE).toString(),
+            blankToNull(course),
             q,
             scopeMode,
             scopeUserId,
@@ -402,6 +490,17 @@ public class CrmLeadService {
         lead.getAccountId(),
         lead.getContactId(),
         lead.getCreatedAt(),
-        lead.getUpdatedAt());
+        lead.getUpdatedAt(),
+        lead.getBranchId(),
+        lead.getFirstResponseAt(),
+        lead.getEnquiryNo());
+  }
+
+  private static String attribute(LeadUpsert body, String key) {
+    if (body.attributes() == null || body.attributes().get(key) == null) {
+      return null;
+    }
+    String value = String.valueOf(body.attributes().get(key)).trim();
+    return value.isEmpty() ? null : value;
   }
 }

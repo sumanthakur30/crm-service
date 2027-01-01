@@ -18,8 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.shopmanagement.crmservice.api.CrmLeadApi.AssignRequest;
+import com.shopmanagement.crmservice.api.CrmLeadApi.BulkAssignRequest;
+import com.shopmanagement.crmservice.api.CrmLeadApi.ImportPreview;
 import com.shopmanagement.crmservice.api.CrmLeadApi.ImportResult;
 import com.shopmanagement.crmservice.api.CrmLeadApi.LeadResponse;
+import com.shopmanagement.crmservice.api.CrmLeadApi.OutcomeRequest;
 import com.shopmanagement.crmservice.api.CrmLeadApi.LeadStatusPatch;
 import com.shopmanagement.crmservice.api.CrmLeadApi.LeadUpsert;
 import com.shopmanagement.crmservice.api.CrmPartyConvertApi.ConvertToCrmRequest;
@@ -30,6 +33,7 @@ import com.shopmanagement.crmservice.service.CrmLeadService;
 import com.shopmanagement.crmservice.service.CrmPartyConvertService;
 import com.shopmanagement.crmservice.service.LeadConvertService;
 import com.shopmanagement.crmservice.service.LeadImportService;
+import com.shopmanagement.crmservice.service.LeadOutcomeService;
 import com.shopmanagement.crmservice.service.TimelineService;
 
 import jakarta.validation.Valid;
@@ -45,6 +49,7 @@ public class CrmLeadController {
   private final LeadConvertService leadConvertService;
   private final CrmPartyConvertService partyConvertService;
   private final CrmEntitlementGuard entitlementGuard;
+  private final LeadOutcomeService leadOutcomeService;
 
   public CrmLeadController(
       CrmLeadService leadService,
@@ -53,7 +58,8 @@ public class CrmLeadController {
       TimelineService timelineService,
       LeadConvertService leadConvertService,
       CrmPartyConvertService partyConvertService,
-      CrmEntitlementGuard entitlementGuard) {
+      CrmEntitlementGuard entitlementGuard,
+      LeadOutcomeService leadOutcomeService) {
     this.leadService = leadService;
     this.assignmentService = assignmentService;
     this.importService = importService;
@@ -61,6 +67,7 @@ public class CrmLeadController {
     this.leadConvertService = leadConvertService;
     this.partyConvertService = partyConvertService;
     this.entitlementGuard = entitlementGuard;
+    this.leadOutcomeService = leadOutcomeService;
   }
 
   @PostMapping
@@ -94,10 +101,37 @@ public class CrmLeadController {
       @RequestParam(required = false) Long stageId,
       @RequestParam(required = false) Long pipelineId,
       @RequestParam(required = false) String ownerUserId,
+      @RequestParam(required = false) String sourceCode,
+      @RequestParam(required = false) String followUp,
+      @RequestParam(required = false) String unassigned,
+      @RequestParam(required = false) String course,
       @RequestParam(required = false) String q,
       Pageable pageable) {
     entitlementGuard.requireCrmAccess();
-    return leadService.search(status, stageId, pipelineId, ownerUserId, q, pageable);
+    return leadService.search(
+        status, stageId, pipelineId, ownerUserId, sourceCode, unassigned, followUp, course, q, pageable);
+  }
+
+  @PostMapping("/bulk-assign")
+  public java.util.Map<String, Object> bulkAssign(@RequestBody BulkAssignRequest body) {
+    entitlementGuard.requireCrmAccess();
+    BulkAssignRequest request = body == null ? new BulkAssignRequest(java.util.List.of(), null, null, null) : body;
+    int assigned =
+        assignmentService.bulkAssign(
+            request.leadIds(),
+            new AssignRequest(
+                request.mode() == null ? "MANUAL" : request.mode(),
+                request.ownerUserId(),
+                request.teamId()));
+    return java.util.Map.of("assigned", assigned);
+  }
+
+  @PostMapping("/{id}/outcomes")
+  public LeadResponse logOutcome(@PathVariable Long id, @RequestBody OutcomeRequest body) {
+    entitlementGuard.requireCrmAccess();
+    OutcomeRequest request = body == null ? new OutcomeRequest(null, null, null, null) : body;
+    return leadOutcomeService.log(
+        id, request.outcome(), request.note(), request.nextFollowUpDate(), request.stageId());
   }
 
   @DeleteMapping("/{id}")
@@ -155,5 +189,32 @@ public class CrmLeadController {
       @RequestParam(value = "assignRoundRobin", defaultValue = "false") boolean assignRoundRobin,
       @RequestParam(value = "teamId", required = false) String teamId) {
     return importService.importFile(file, assignRoundRobin, teamId);
+  }
+
+  @PostMapping(value = "/imports/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ImportPreview previewImport(@RequestParam("file") MultipartFile file) {
+    return importService.preview(file);
+  }
+
+  @PostMapping(value = "/imports/commit", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ImportResult commitImport(
+      @RequestParam("file") MultipartFile file,
+      @RequestParam(value = "assignRoundRobin", defaultValue = "false") boolean assignRoundRobin,
+      @RequestParam(value = "teamId", required = false) String teamId,
+      @RequestParam(value = "columnMap", required = false) String columnMap) {
+    return importService.importMapped(file, assignRoundRobin, teamId, parseColumnMap(columnMap));
+  }
+
+  private static java.util.Map<String, String> parseColumnMap(String columnMap) {
+    if (columnMap == null || columnMap.isBlank()) {
+      return java.util.Map.of();
+    }
+    try {
+      return new com.fasterxml.jackson.databind.ObjectMapper()
+          .readValue(columnMap, new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, String>>() {});
+    } catch (Exception ex) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST, "columnMap must be a JSON object");
+    }
   }
 }

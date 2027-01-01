@@ -31,6 +31,8 @@ public class WorkspaceBootstrapService {
   private final IndustryTemplateLoader templateLoader;
   private final SequenceService sequenceService;
   private final PracticeFirmService practiceFirmService;
+  private final EducationPackService educationPackService;
+  private final ConsultancyPackService consultancyPackService;
 
   public WorkspaceBootstrapService(
       CrmWorkspaceRepository workspaceRepository,
@@ -38,13 +40,17 @@ public class WorkspaceBootstrapService {
       CrmStageRepository stageRepository,
       IndustryTemplateLoader templateLoader,
       SequenceService sequenceService,
-      PracticeFirmService practiceFirmService) {
+      PracticeFirmService practiceFirmService,
+      EducationPackService educationPackService,
+      ConsultancyPackService consultancyPackService) {
     this.workspaceRepository = workspaceRepository;
     this.pipelineRepository = pipelineRepository;
     this.stageRepository = stageRepository;
     this.templateLoader = templateLoader;
     this.sequenceService = sequenceService;
     this.practiceFirmService = practiceFirmService;
+    this.educationPackService = educationPackService;
+    this.consultancyPackService = consultancyPackService;
   }
 
   @Transactional
@@ -85,6 +91,8 @@ public class WorkspaceBootstrapService {
       practiceFirmService.ensurePracticeFirmDefaults();
     }
 
+    educationPackService.ensure(tenantId);
+    consultancyPackService.ensure(tenantId);
     return toResponse(workspace, leadPipeline.getId());
   }
 
@@ -224,7 +232,10 @@ public class WorkspaceBootstrapService {
           stage.sortOrder(),
           stage.probability(),
           stage.won(),
-          stage.lost());
+          stage.lost(),
+          stage.contacted(),
+          stage.qualified(),
+          stage.application());
     }
     return pipeline;
   }
@@ -237,7 +248,10 @@ public class WorkspaceBootstrapService {
       int sort,
       int probability,
       boolean won,
-      boolean lost) {
+      boolean lost,
+      boolean contacted,
+      boolean qualified,
+      boolean application) {
     CrmStageEntity stage = new CrmStageEntity();
     stage.setTenantId(tenantId);
     stage.setPipelineId(pipelineId);
@@ -247,6 +261,9 @@ public class WorkspaceBootstrapService {
     stage.setProbability(probability);
     stage.setWon(won);
     stage.setLost(lost);
+    stage.setContacted(contacted);
+    stage.setQualified(qualified);
+    stage.setApplication(application);
     stage.setActive(true);
     stageRepository.save(stage);
   }

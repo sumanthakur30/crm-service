@@ -76,7 +76,14 @@ public final class CrmLeadApi {
       Long accountId,
       Long contactId,
       Instant createdAt,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      Long branchId,
+      Instant firstResponseAt,
+      String enquiryNo) {}
+
+  public record BulkAssignRequest(java.util.List<Long> leadIds, String mode, String ownerUserId, String teamId) {}
+
+  public record OutcomeRequest(String outcome, String note, String nextFollowUpDate, Long stageId) {}
 
   public record WorkspaceBootstrapRequest(
       @Size(max = 128) String name, @Size(max = 64) String templateCode) {}
@@ -135,6 +142,13 @@ public final class CrmLeadApi {
       int openLeadCap) {}
 
   public record ImportResult(int totalRows, int created, int skipped, List<String> errors) {}
+
+  public record ImportPreview(
+      List<String> headers,
+      Map<String, String> suggestedMap,
+      int totalRows,
+      List<Map<String, String>> sampleRows,
+      List<String> errors) {}
 
   public record NoteRequest(@NotBlank String body) {}
 
