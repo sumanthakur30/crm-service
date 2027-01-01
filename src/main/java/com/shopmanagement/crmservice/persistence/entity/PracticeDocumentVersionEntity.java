@@ -9,10 +9,11 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "practice_document_version")
@@ -45,9 +46,10 @@ public class PracticeDocumentVersionEntity {
   @Column(name = "storage_key", nullable = false, length = 512)
   private String storageKey;
 
-  @Lob
+  /** BYTEA in Flyway V48 — avoid @Lob (maps to OID on PostgreSQL). */
   @Basic(fetch = FetchType.LAZY)
-  @Column(name = "content")
+  @JdbcTypeCode(SqlTypes.BINARY)
+  @Column(name = "content", columnDefinition = "BYTEA")
   private byte[] content;
 
   @Column(name = "uploaded_by", length = 128)
