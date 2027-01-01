@@ -100,6 +100,22 @@ public class AssignmentService {
   }
 
   @Transactional
+  public int bulkAssign(java.util.List<Long> leadIds, AssignRequest request) {
+    if (leadIds == null || leadIds.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one lead");
+    }
+    int assigned = 0;
+    for (Long leadId : leadIds) {
+      if (leadId == null) {
+        continue;
+      }
+      assign(leadId, request == null ? new AssignRequest("ROUND_ROBIN", null, null) : request);
+      assigned++;
+    }
+    return assigned;
+  }
+
+  @Transactional
   public LeadResponse assign(Long leadId, AssignRequest body) {
     String tenantId = TenantIds.require();
     CrmLeadEntity lead =
@@ -146,6 +162,22 @@ public class AssignmentService {
         "Assigned to " + lead.getOwnerUserId() + " (" + mode + ")",
         Map.of("mode", mode, "ownerUserId", lead.getOwnerUserId(), "teamId", teamId));
     return leadService.get(leadId);
+  }
+
+  /**
+   * Round-robin when the team has members. Returns null when the team is empty so create can leave
+   * the lead unassigned instead of failing the insert.
+   */
+  @Transactional
+  public LeadResponse tryRoundRobin(Long leadId) {
+    try {
+      return assign(leadId, new AssignRequest("ROUND_ROBIN", null, null));
+    } catch (ResponseStatusException ex) {
+      if (ex.getStatusCode().value() == HttpStatus.BAD_REQUEST.value()) {
+        return null;
+      }
+      throw ex;
+    }
   }
 
   private String nextRoundRobinOwner(
